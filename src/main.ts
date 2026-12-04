@@ -24,7 +24,7 @@ let state: 'menu' | 'play' | 'dead' | 'paused' = 'menu';
 let skin = store.get('skin', 0);
 let soundOn = store.get('sound', true);
 let musicOn = store.get('music', true);
-let peakRank = 99, deadAt = 0;
+let peakRank = 99, deadAt = 0, runStart = 0, lastTick = -1, finalRank = 0;
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('touch');
 
@@ -51,7 +51,7 @@ const modesEl = $('modes');
 for (const m of ALL_MODES) {
   const b = document.createElement('button');
   b.type = 'button';
-  b.innerHTML = m.id === 'daily' ? `★ Daily<small>${m.twist!.name}</small>` : `${m.label}<small>${m.bots} snakes</small>`;
+  b.innerHTML = m.id === 'daily' ? `★ Daily<small>${m.twist!.name}</small>` : m.timed ? `⏱ ${m.label}<small>${m.timed / 60} minutes</small>` : `${m.label}<small>${m.bots} snakes</small>`;
   b.onclick = () => {
     if (mode === m) return;
     mode = m; store.set('mode', m.id); sfx.click(); paintModes();
@@ -117,7 +117,8 @@ function startRun() {
   R.theme = themeFor();
   me = world.spawnPlayer(name, skin);
   R.snap(me);
-  peakRank = 99;
+  peakRank = 99; runStart = world.time; lastTick = -1; finalRank = 0;
+  $('timer').hidden = !mode.timed;
   input.boost = false; input.keyTurn = 0;
   state = 'play';
   show(null);
@@ -128,7 +129,9 @@ function endRun() {
   if (!me) return;
   state = 'dead';
   deadAt = performance.now();
-  const len = Math.floor(me.bestMass * 10);
+  const timeUp = me.killedBy === 'time';
+  // Blitz counts the length you finish with; everything else counts your peak
+  const len = Math.floor((timeUp ? me.mass : me.bestMass) * 10);
   const best = store.get<number>('best', 0);
   const isBest = len > best;
   if (isBest) store.set('best', len);
@@ -149,11 +152,16 @@ function endRun() {
     for (const k of Object.keys(dm)) if (k < daily.key && Object.keys(dm).length > 30) delete dm[k];
     store.set('daily', dm);
   }
-  $('over-why').textContent = me.killedBy === 'quit' ? 'Run ended' : me.killedBy === 'the arena wall' ? 'You touched the arena wall' : `Knocked out by ${me.killedBy}`;
+  const left = mode.timed ? Math.max(0, Math.ceil(mode.timed - (world.time - runStart))) : 0;
+  $('over-why').textContent = timeUp ? `⏱ Time! You finished ${['🥇 ', '🥈 ', '🥉 '][finalRank - 1] ?? ''}#${finalRank} of ${world.leaderboard().length + 1}`
+    : mode.timed && me.killedBy !== 'quit' ? `${me.killedBy === 'the arena wall' ? 'You touched the arena wall' : `Knocked out by ${me.killedBy}`} with ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left`
+    : me.killedBy === 'quit' ? 'Run ended' : me.killedBy === 'the arena wall' ? 'You touched the arena wall' : `Knocked out by ${me.killedBy}`;
   $('over-len').textContent = len.toLocaleString();
-  $('over-rank').textContent = `#${peakRank}`;
+  $('over-rank').textContent = `#${timeUp ? finalRank : peakRank}`;
+  $('over-rank-l').textContent = timeUp ? 'finish' : 'best rank';
+  $('over-len-l').textContent = timeUp ? 'final length' : 'peak length';
   $('over-kills').textContent = String(me.kills);
-  const secs = Math.floor(world.time - me.born);
+  const secs = Math.floor(Math.min(world.time - me.born, timeUp ? mode.timed! : Infinity));
   $('over-time').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   const arenaName = mode.id === 'daily' ? 'Daily' : mode.label;
   $('over-best').textContent = (isBest ? '★ New best length!' : len > arenaBest && arenaBest ? `★ New ${arenaName} best!` : `${arenaName} best: ${Math.max(arenaBest, len).toLocaleString()}`) + (mode.id === 'daily' ? dailyNote : '');
@@ -315,6 +323,27 @@ function applyInput(dt: number) {
   void dt;
 }
 
+function blitzClock() {
+  const left = mode.timed! - (world.time - runStart);
+  const sec = Math.ceil(left);
+  if (sec !== lastTick) {
+    lastTick = sec;
+    const el = $('timer');
+    el.textContent = `⏱ ${Math.floor(Math.max(0, sec) / 60)}:${String(Math.max(0, sec) % 60).padStart(2, '0')}`;
+    el.classList.toggle('hurry', sec <= 10);
+    if (sec <= 5 && sec > 0) sfx.click();
+    if (sec === 30) toast('⏱ 30 seconds left!');
+    if (sec === 10) toast('⏱ 10 seconds! Grab what you can');
+  }
+  if (left <= 0 && me) {
+    const lb = world.leaderboard();
+    finalRank = lb.indexOf(me) + 1;
+    me.alive = false; me.boost = false; me.killedBy = 'time';
+    if (finalRank <= 3) sfx.kill(); else sfx.power();
+    endRun();
+  }
+}
+
 // ---------- HUD ----------
 const boardEl = $('board');
 let hudTimer = 0;
@@ -372,6 +401,7 @@ function frame(now: number) {
       applyInput(STEP);
       world.step(STEP);
       for (const ev of world.events) handleEvent(ev);
+      if (state === 'play' && me && me.alive && mode.timed) blitzClock();
       acc -= STEP;
     }
   }

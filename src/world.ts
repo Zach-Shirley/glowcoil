@@ -93,7 +93,7 @@ const BOT_NAMES = [
 ];
 
 export interface Twist { name: string; blurb: string; foodMult?: number; powerCount?: number; boostCost?: number }
-export interface Mode { id: string; label: string; bots: number; skill: [number, number]; seedMass: number; twist?: Twist; theme?: number }
+export interface Mode { id: string; label: string; bots: number; skill: [number, number]; seedMass: number; twist?: Twist; theme?: number; timed?: number }
 
 const TWISTS: Twist[] = [
   { name: 'Power Storm', blurb: 'three times the power-ups', powerCount: 27 },
@@ -118,6 +118,8 @@ export const MODES: Mode[] = [
   { id: 'chill', label: 'Chill', bots: 15, skill: [0.15, 0.5], seedMass: 160 },
   { id: 'normal', label: 'Normal', bots: 22, skill: [0.3, 0.8], seedMass: 320 },
   { id: 'frenzy', label: 'Frenzy', bots: 30, skill: [0.55, 1], seedMass: 520 },
+  // a 3-minute round: richer food, and you're ranked where you stand when the clock runs out
+  { id: 'blitz', label: 'Blitz', bots: 22, skill: [0.35, 0.85], seedMass: 260, timed: 180, twist: { name: 'Blitz', blurb: 'food is worth 40% more', foodMult: 1.4 } },
 ];
 
 export const SKIN_COUNT = 15;

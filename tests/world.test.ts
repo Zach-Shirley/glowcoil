@@ -218,6 +218,19 @@ describe('world', () => {
     expect(a.angle).toBeGreaterThan(b.angle * 1.5);
   });
 
+  it('blitz is a timed round where food is worth more', () => {
+    const blitz = MODES.find(m => m.id === 'blitz')!;
+    expect(blitz.timed).toBe(180);
+    const w = new World({ ...blitz, bots: 0 }, 3);
+    w.food.length = 0; w.powerups.length = 0;
+    const me = w.spawnPlayer('me', 0);
+    placeEel(w, me, 0, 0, 0);
+    const before = me.mass;
+    w.spawnFood(me.pts[0].x + 20, me.pts[0].y, 1);
+    for (let i = 0; i < 30; i++) w.step(1 / 60);
+    expect(me.mass - before).toBeCloseTo(1.4, 5);
+  });
+
   it('has a look for every theme index and eight power-ups', () => {
     expect(THEMES.length).toBe(THEME_COUNT);
     expect(POWER_TYPES.length).toBe(8);

@@ -1,6 +1,6 @@
 # Snake Arena.io
 
-**Status: v1.1 (December 2026).** Single-player against bots. Playable on desktop and phones, installable, and plays offline.
+**Status: v1.2 (December 2026).** Single-player against bots. Playable on desktop and phones, installable, and plays offline.
 
 A neon snake arena. Eat the glowing dots to grow, boost to get in front of rivals, and don't let your head touch anyone else's body. Knock a snake out and it bursts into glow you can eat. Fight your way to the top of the leaderboard against 15 to 30 bots.
 
@@ -26,10 +26,11 @@ A neon snake arena. Eat the glowing dots to grow, boost to get in front of rival
   - 🌀 Swift (10 s) makes your turns 80% sharper.
 - **★ Daily challenge:** one seeded arena per day, identical for everyone and on every attempt. It has its own bot count, difficulty, arena look and a twist (Power Storm, Feast Day, Turbo Day or Classic). Your best for the day is saved.
 - **Arena looks:** Crimson Abyss, Nebula, Toxic Bog, Solar Deep, Glacier, Synthwave.
-- **Records:** your best length in each arena, your top 10 runs on this device (name, length, KOs, mode, date), and your last 7 daily scores.
+- **Records:** your best length in each arena (Blitz counts the length you finish with), your top 10 runs on this device (name, length, KOs, mode, date), and your last 7 daily scores.
 - 15 skins.
 - P or Esc pauses. M mutes the music. Enter dives again after a run.
 - **Arenas:** Chill (15 bots, gentler), Normal (22), Frenzy (30 smarter, hungrier bots).
+- **⏱ Blitz:** a 3-minute round with food worth 40% more. When the clock hits zero you're ranked by the length you have right then (🥇🥈🥉 for the top three), so playing safe at the end matters. A countdown ticks through the last five seconds.
 - Your best length is saved on your device.
 
 ## Run it locally
@@ -56,7 +57,7 @@ Vite and TypeScript, drawn on a 2D canvas, with no runtime dependencies.
 
 ## Verification
 
-- `npm test` (19 tests) covers:
+- `npm test` (20 tests) covers:
   - bot counts per arena, and spawns inside the arena
   - movement and length tracking mass, eating and growth
   - boost speed and cost, boost from the first second, no boost when nearly empty, and the spawn grace
@@ -64,6 +65,7 @@ Vite and TypeScript, drawn on a 2D canvas, with no runtime dependencies.
   - a 40-second Normal arena that stays populated without mass bot crashes
   - each power-up's effect (including Frost range, the Feast ring, Ghost pass-through and Swift turning), orb pickup and restocking
   - a look for every arena theme, including every daily
+  - Blitz being a 3-minute round with richer food
   - the daily seed being stable within a day and different between days
   - a Frenzy tick budget
 - Headless Chromium (Playwright, `scripts/shot.mjs`) at 1280×760 and 375×740 (touch) covers the menu, a run, a big snake, a knockout, the end screen with Enter to restart, no sideways scroll, and an offline reload. No console errors.
