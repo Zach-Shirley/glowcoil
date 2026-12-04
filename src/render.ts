@@ -43,10 +43,19 @@ const glowSprite = (col: string) => sprite(128, (g, s) => {
   gr.addColorStop(0, col + 'aa'); gr.addColorStop(0.35, col + '44'); gr.addColorStop(1, col + '00');
   g.fillStyle = gr; g.fillRect(0, 0, s, s);
 });
-const ballSprite = (a: string, b: string) => sprite(96, (g, s) => {
+// colour helpers: dark skins get their shadows lifted so they never melt into the black arena
+const rgbOf = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const hexOf = (c: number[]) => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+const mix = (a: string, b: string, t: number) => { const x = rgbOf(a), y = rgbOf(b); return hexOf(x.map((v, i) => v + (y[i] - v) * t)); };
+const lum = (h: string) => { const [r, g, b] = rgbOf(h); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+/** The skin's shade colour, lifted toward its bright colour when it's too dark to read on black. */
+const shadeOf = (sk: Skin) => { const l = lum(sk.b); return l < 0.16 ? mix(sk.b, sk.a, Math.min(0.55, (0.16 - l) * 4 + 0.2)) : sk.b; };
+const ballSprite = (a: string, b: string, rim: string) => sprite(96, (g, s) => {
   const gr = g.createRadialGradient(s * 0.4, s * 0.36, s * 0.04, s / 2, s / 2, s / 2);
-  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.16, a); gr.addColorStop(0.72, b); gr.addColorStop(1, '#05030a');
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.16, a); gr.addColorStop(0.72, b); gr.addColorStop(1, mix(b, '#05030a', 0.6));
   g.fillStyle = gr; g.beginPath(); g.arc(s / 2, s / 2, s / 2 - 1, 0, 6.29); g.fill();
+  // a faint coloured rim so every segment has an edge against the dark
+  g.strokeStyle = rim + '66'; g.lineWidth = s * 0.035; g.beginPath(); g.arc(s / 2, s / 2, s / 2 - s * 0.03, 0, 6.29); g.stroke();
 });
 const foodSprite = (col: string) => sprite(64, (g, s) => {
   const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
@@ -89,7 +98,7 @@ export class Renderer {
   constructor(public canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
     this.glows = SKINS.map(s => glowSprite(s.glow));
-    this.balls = SKINS.map(s => [ballSprite(s.a, s.b), ballSprite(s.b, '#0a0412')]);
+    this.balls = SKINS.map(s => { const sh = shadeOf(s); return [ballSprite(s.a, sh, s.glow), ballSprite(mix(sh, s.a, 0.25), mix(sh, '#0a0412', 0.45), s.glow)]; });
     this.foods = FOOD_COLORS.map(foodSprite);
     for (let i = 0; i < 90; i++) this.snow.push({ x: Math.random(), y: Math.random(), z: 0.2 + Math.random() * 0.6, s: 0.6 + Math.random() * 1.8 });
     this.resize();
