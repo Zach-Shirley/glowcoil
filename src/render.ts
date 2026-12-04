@@ -21,6 +21,13 @@ export const SKINS: Skin[] = [
   { name: 'Bubblegum', a: '#ffb3e6', b: '#a02a8a', glow: '#ff8ad8' },
   { name: 'Midnight', a: '#5a7bff', b: '#0a0a26', glow: '#4a6aff' },
 ];
+export interface Theme { name: string; bg: [string, string, string]; snow: string; dots: string; outside: string; rim: string; swatch: string }
+export const THEMES: Theme[] = [
+  { name: 'Crimson Abyss', bg: ['#1a0b1f', '#0d0612', '#040207'], snow: '#c9a8ff', dots: '#5a2a6a', outside: 'rgba(70,6,18,0.55)', rim: '255,60,90', swatch: '#ff3b4e' },
+  { name: 'Nebula', bg: ['#0f0d2e', '#070618', '#020208'], snow: '#9fd4ff', dots: '#2d3a7a', outside: 'rgba(16,10,60,0.6)', rim: '120,140,255', swatch: '#7b6bff' },
+  { name: 'Toxic Bog', bg: ['#0b1d12', '#06100a', '#020503'], snow: '#b8ff9a', dots: '#1f5a2c', outside: 'rgba(20,50,8,0.55)', rim: '140,255,80', swatch: '#9dff3a' },
+  { name: 'Solar Deep', bg: ['#22120a', '#120905', '#050302'], snow: '#ffd59a', dots: '#6a3a14', outside: 'rgba(70,30,4,0.55)', rim: '255,170,50', swatch: '#ffb020' },
+];
 export const FOOD_COLORS = ['#ff3b5c', '#38e8ff', '#9dff3a', '#e45bff', '#ffc93b', '#ff7a59', '#4dffc3'];
 
 function sprite(size: number, draw: (g: CanvasRenderingContext2D, s: number) => void) {
@@ -55,6 +62,7 @@ export class Renderer {
   private snow: { x: number; y: number; z: number; s: number }[] = [];
   shake = 0;
   graceLeft = 0;
+  theme = 0;
   parts: Particle[] = [];
   private powerGlows: Record<string, HTMLCanvasElement> = {};
 
@@ -117,14 +125,15 @@ export class Renderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // backdrop: deep trench gradient
     const bg = ctx.createRadialGradient(w / 2, h * 0.45, 0, w / 2, h / 2, Math.max(w, h) * 0.8);
-    bg.addColorStop(0, '#1a0b1f'); bg.addColorStop(0.55, '#0d0612'); bg.addColorStop(1, '#040207');
+    const TH = THEMES[this.theme] ?? THEMES[0];
+    bg.addColorStop(0, TH.bg[0]); bg.addColorStop(0.55, TH.bg[1]); bg.addColorStop(1, TH.bg[2]);
     ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
 
     let sx = 0, sy = 0;
     if (this.shake > 0) { sx = (Math.random() - 0.5) * this.shake; sy = (Math.random() - 0.5) * this.shake; this.shake *= 0.88; if (this.shake < 0.3) this.shake = 0; }
 
     // marine snow (parallax, screen space)
-    ctx.fillStyle = '#c9a8ff';
+    ctx.fillStyle = TH.snow;
     for (const p of this.snow) {
       const px = ((p.x * w - cam.x * p.z * 0.3 + t * 6 * p.z) % w + w) % w;
       const py = ((p.y * h - cam.y * p.z * 0.3 + t * 4 * p.z) % h + h) % h;
@@ -143,7 +152,7 @@ export class Renderer {
 
     // floor pattern: soft glowing dots on a staggered lattice (rounded, never blocky)
     const gap = 70;
-    ctx.fillStyle = '#5a2a6a';
+    ctx.fillStyle = TH.dots;
     ctx.globalAlpha = 0.35;
     const gx0 = Math.floor(vx0 / gap), gx1 = Math.ceil(vx1 / gap), gy0 = Math.floor(vy0 / gap), gy1 = Math.ceil(vy1 / gap);
     if ((gx1 - gx0) * (gy1 - gy0) < 9000) {
@@ -158,12 +167,12 @@ export class Renderer {
     // outside the arena: dark red haze, and a glowing rim
     ctx.save();
     ctx.beginPath(); ctx.rect(vx0 - 10, vy0 - 10, vx1 - vx0 + 20, vy1 - vy0 + 20); ctx.arc(0, 0, ARENA_R, 0, Math.PI * 2, true);
-    ctx.fillStyle = 'rgba(70,6,18,0.55)'; ctx.fill('evenodd');
+    ctx.fillStyle = TH.outside; ctx.fill('evenodd');
     ctx.restore();
     const pulse = 0.6 + Math.sin(t * 2) * 0.15;
-    ctx.lineWidth = 26; ctx.strokeStyle = `rgba(255,40,70,${0.12 * pulse})`;
+    ctx.lineWidth = 26; ctx.strokeStyle = `rgba(${TH.rim},${0.12 * pulse})`;
     ctx.beginPath(); ctx.arc(0, 0, ARENA_R + 6, 0, 6.29); ctx.stroke();
-    ctx.lineWidth = 5; ctx.strokeStyle = `rgba(255,70,100,${0.75 * pulse})`;
+    ctx.lineWidth = 5; ctx.strokeStyle = `rgba(${TH.rim},${0.75 * pulse})`;
     ctx.beginPath(); ctx.arc(0, 0, ARENA_R, 0, 6.29); ctx.stroke();
 
     // glimmers
@@ -215,6 +224,12 @@ export class Renderer {
         ctx.beginPath(); ctx.arc(h.x, h.y, (rr + 26 + rr * 0.6) * 3.2, 0, 6.29); ctx.stroke();
         ctx.setLineDash([]);
       }
+      if (has('frost')) {
+        ctx.strokeStyle = 'rgba(191,230,255,0.18)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(h.x, h.y, 700, 0, 6.29); ctx.stroke();
+        if (Math.random() < 0.5) this.floatTiny(h.x + (Math.random() - 0.5) * 60, h.y + (Math.random() - 0.5) * 60, '#bfe6ff');
+      }
+      if (world.frozen(e) && Math.random() < 0.25) this.floatTiny(h.x, h.y, '#bfe6ff');
       if (has('surge') && e.boost && Math.random() < 0.7) this.burst(e.pts[Math.min(6, e.pts.length - 1)].x, e.pts[Math.min(6, e.pts.length - 1)].y, '#ffc93b', 1, 60, 3);
       if (has('double') && Math.random() < 0.15) this.floatTiny(h.x, h.y, '#9dff3a');
     }
@@ -344,7 +359,7 @@ export class Renderer {
     const k = (s / 2 - 4) / ARENA_R;
     g.save(); g.translate(s / 2, s / 2);
     g.fillStyle = 'rgba(20,6,26,0.7)'; g.beginPath(); g.arc(0, 0, s / 2 - 2, 0, 6.29); g.fill();
-    g.strokeStyle = 'rgba(255,70,100,0.6)'; g.lineWidth = 1.5; g.stroke();
+    g.strokeStyle = `rgba(${(THEMES[this.theme] ?? THEMES[0]).rim},0.6)`; g.lineWidth = 1.5; g.stroke();
     // big eels as faint trails
     for (const e of world.eels) {
       if (!e.alive || e === me || e.mass < 120) continue;

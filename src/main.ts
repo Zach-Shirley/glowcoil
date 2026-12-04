@@ -1,6 +1,6 @@
 import './style.css';
-import { World, MODES, MIN_BOOST_MASS, POWERS, POWER_TYPES, radiusOf, scoreOf, type Eel, type Mode } from './world';
-import { Renderer, SKINS } from './render';
+import { World, MODES, dailyMode, MIN_BOOST_MASS, POWERS, POWER_TYPES, radiusOf, scoreOf, type Eel, type Mode } from './world';
+import { Renderer, SKINS, THEMES } from './render';
 import { initAudio, sfx, setMusic, setSfx, setIntensity } from './audio';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -11,8 +11,14 @@ const store = {
 
 const canvas = $<HTMLCanvasElement>('scene');
 const R = new Renderer(canvas);
-let mode: Mode = MODES.find(m => m.id === store.get('mode', 'normal')) ?? MODES[1];
-let world = new World(mode, (Math.random() * 1e9) | 0);
+const daily = dailyMode();
+const ALL_MODES: Mode[] = [...MODES, daily.mode];
+let mode: Mode = ALL_MODES.find(m => m.id === store.get('mode', 'normal')) ?? MODES[1];
+let theme = store.get('theme', 0);
+// the daily arena is the same for everyone today: same seed every attempt
+const freshWorld = () => new World(mode, mode.id === 'daily' ? daily.seed : (Math.random() * 1e9) | 0);
+const themeFor = () => mode.theme ?? theme;
+let world = freshWorld();
 let me: Eel | null = null;
 let state: 'menu' | 'play' | 'dead' | 'paused' = 'menu';
 let skin = store.get('skin', 0);
@@ -42,20 +48,46 @@ function paintSkins() {
 }
 paintSkins();
 const modesEl = $('modes');
-for (const m of MODES) {
+for (const m of ALL_MODES) {
   const b = document.createElement('button');
   b.type = 'button';
-  b.innerHTML = `${m.label}<small>${m.bots} snakes</small>`;
+  b.innerHTML = m.id === 'daily' ? `★ Daily<small>${m.twist!.name}</small>` : `${m.label}<small>${m.bots} snakes</small>`;
   b.onclick = () => {
     if (mode === m) return;
     mode = m; store.set('mode', m.id); sfx.click(); paintModes();
-    world = new World(mode, (Math.random() * 1e9) | 0);
+    world = freshWorld();
+    R.theme = themeFor();
   };
   b.dataset.mode = m.id;
   modesEl.appendChild(b);
 }
-function paintModes() { [...modesEl.children].forEach(c => c.classList.toggle('sel', (c as HTMLElement).dataset.mode === mode.id)); }
+function paintModes() {
+  [...modesEl.children].forEach(c => c.classList.toggle('sel', (c as HTMLElement).dataset.mode === mode.id));
+  const d = $('daily-info');
+  d.hidden = mode.id !== 'daily';
+  if (mode.id === 'daily') {
+    const db = store.get<Record<string, number>>('daily', {})[daily.key] ?? 0;
+    d.innerHTML = `<b>Daily challenge · ${daily.key}</b> ${mode.twist!.name}: ${mode.twist!.blurb}. ${mode.bots} bots in the ${THEMES[mode.theme!].name}. Same arena for everyone today.${db ? ` Your best today: <b>${db.toLocaleString()}</b>` : ''}`;
+  }
+  themesEl.classList.toggle('locked', mode.id === 'daily');
+  if (themesEl.children.length) paintThemes();
+}
+const themesEl = $('themes');
+THEMES.forEach((t, i) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.title = t.name; b.setAttribute('aria-label', `${t.name} arena`);
+  b.style.background = `radial-gradient(circle at 50% 40%, ${t.bg[0]}, ${t.bg[2]})`;
+  b.style.setProperty('--rim', `rgb(${t.rim})`);
+  b.textContent = t.name;
+  b.onclick = () => { theme = i; store.set('theme', i); sfx.click(); paintThemes(); };
+  themesEl.appendChild(b);
+});
+function paintThemes() {
+  [...themesEl.children].forEach((c, i) => c.classList.toggle('sel', i === themeFor()));
+  R.theme = themeFor();
+}
 paintModes();
+paintThemes();
 function paintBest() {
   const b = store.get<number>('best', 0);
   $('best').textContent = b ? `Your best length: ${b.toLocaleString()}` : '';
@@ -68,9 +100,10 @@ function paintSound() {
 }
 paintSound();
 
-function show(id: 'menu' | 'how' | 'over' | 'paused' | null) {
-  for (const o of ['menu', 'how', 'over', 'paused']) $(o).hidden = o !== id;
-  $('hud').hidden = !(state === 'play' || state === 'paused' || state === 'dead') || id === 'menu' || id === 'how';
+interface RunRecord { name: string; len: number; kos: number; mode: string; date: number }
+function show(id: 'menu' | 'how' | 'over' | 'paused' | 'records' | null) {
+  for (const o of ['menu', 'how', 'over', 'paused', 'records']) $(o).hidden = o !== id;
+  $('hud').hidden = !(state === 'play' || state === 'paused' || state === 'dead') || id === 'menu' || id === 'how' || id === 'records';
 }
 
 function startRun() {
@@ -78,7 +111,9 @@ function startRun() {
   paintSound();
   const name = nameInput.value.trim().slice(0, 16) || 'You';
   store.set('name', nameInput.value.trim());
-  if (world.mode !== mode) world = new World(mode, (Math.random() * 1e9) | 0);
+  // a fresh world for the daily (identical every attempt); otherwise keep the living arena
+  if (world.mode !== mode || mode.id === 'daily') world = freshWorld();
+  R.theme = themeFor();
   me = world.spawnPlayer(name, skin);
   R.snap(me);
   peakRank = 99;
@@ -96,13 +131,26 @@ function endRun() {
   const best = store.get<number>('best', 0);
   const isBest = len > best;
   if (isBest) store.set('best', len);
+  // local records: top 10 runs on this device
+  const runs = store.get<RunRecord[]>('runs', []);
+  runs.push({ name: me.name, len, kos: me.kills, mode: mode.id === 'daily' ? `Daily ${daily.key.slice(5)}` : mode.label, date: Date.now() });
+  runs.sort((a, b) => b.len - a.len);
+  store.set('runs', runs.slice(0, 10));
+  let dailyNote = '';
+  if (mode.id === 'daily') {
+    const dm = store.get<Record<string, number>>('daily', {});
+    if (len > (dm[daily.key] ?? 0)) { dm[daily.key] = len; dailyNote = ' · ★ Daily best!'; }
+    for (const k of Object.keys(dm)) if (k < daily.key && Object.keys(dm).length > 30) delete dm[k];
+    store.set('daily', dm);
+  }
   $('over-why').textContent = me.killedBy === 'quit' ? 'Run ended' : me.killedBy === 'the arena wall' ? 'You touched the arena wall' : `Knocked out by ${me.killedBy}`;
   $('over-len').textContent = len.toLocaleString();
   $('over-rank').textContent = `#${peakRank}`;
   $('over-kills').textContent = String(me.kills);
   const secs = Math.floor(world.time - me.born);
   $('over-time').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  $('over-best').textContent = isBest ? '★ New best length!' : `Best: ${Math.max(best, len).toLocaleString()}`;
+  $('over-best').textContent = (isBest ? '★ New best length!' : `Best: ${Math.max(best, len).toLocaleString()}`) + dailyNote;
+  paintModes();
   paintBest();
   setTimeout(() => { if (state === 'dead') show('over'); }, 1100);
 }
@@ -110,6 +158,15 @@ function endRun() {
 $('play').onclick = () => { sfx.click(); startRun(); };
 $('how-btn').onclick = () => { initAudio(); sfx.click(); show('how'); };
 $('how-close').onclick = () => { sfx.click(); show('menu'); };
+$('rec-btn').onclick = () => { initAudio(); sfx.click(); paintRecords(); show('records'); };
+$('rec-close').onclick = () => { sfx.click(); show('menu'); };
+function paintRecords() {
+  const runs = store.get<RunRecord[]>('runs', []);
+  const esc = (t: string) => t.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+  $('rec-list').innerHTML = runs.length
+    ? runs.map((r, i) => `<li><span class="n">${i + 1}</span><span class="nm">${esc(r.name)}<small>${esc(r.mode)} · ${new Date(r.date).toLocaleDateString()}</small></span><span class="k">${r.kos} KO</span><b>${r.len.toLocaleString()}</b></li>`).join('')
+    : '<li class="empty">No runs yet. Dive in!</li>';
+}
 $('snd-btn').onclick = () => { initAudio(); soundOn = !soundOn; store.set('sound', soundOn); paintSound(); sfx.click(); };
 $('mute').onclick = () => {
   initAudio();
@@ -204,7 +261,7 @@ window.addEventListener('keydown', e => {
     if (k === 'escape' && !$('over').hidden) goMenu();
   } else if (state === 'menu') {
     if (k === 'enter' && !$('menu').hidden) startRun();
-    if (k === 'escape' && !$('how').hidden) show('menu');
+    if (k === 'escape' && (!$('how').hidden || !$('records').hidden)) show('menu');
   }
   if (k === 'm') { initAudio(); $('mute').click(); }
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { World, MODES, ARENA_R, START_MASS, MIN_BOOST_MASS, lengthOf, SP, radiusOf, type Eel } from '../src/world';
+import { World, MODES, dailyMode, ARENA_R, START_MASS, MIN_BOOST_MASS, lengthOf, SP, radiusOf, type Eel } from '../src/world';
 
 const quiet = () => ({ ...MODES[0], bots: 0 });
 
@@ -167,6 +167,34 @@ describe('world', () => {
     for (let i = 0; i < 60 * 30; i++) w.step(1 / 60);
     expect(w.powerups.length).toBeGreaterThan(1);
   }, 60000);
+
+  it('the daily challenge is the same all day and changes between days', () => {
+    const a = dailyMode(new Date(2026, 11, 4, 8)), b = dailyMode(new Date(2026, 11, 4, 23)), c = dailyMode(new Date(2026, 11, 5, 8));
+    expect(a.seed).toBe(b.seed);
+    expect(a.key).toBe('2026-12-04');
+    expect(c.seed).not.toBe(a.seed);
+    expect(a.mode.bots).toBeGreaterThanOrEqual(15);
+    expect(a.mode.bots).toBeLessThanOrEqual(30);
+    const w1 = new World(a.mode, a.seed), w2 = new World(b.mode, b.seed);
+    expect(w1.eels.map(e => e.name)).toEqual(w2.eels.map(e => e.name));
+    expect(w1.powerups.map(p => p.type)).toEqual(w2.powerups.map(p => p.type));
+  });
+
+  it('frost slows nearby rivals, and feast bursts out a ring of food', () => {
+    const w = new World(quiet(), 41);
+    w.powerups.length = 0;
+    const a = w.spawnPlayer('a', 0), b = w.spawnPlayer('b', 1), c = w.spawnPlayer('c', 2);
+    placeEel(w, a, 0, -300, 0); placeEel(w, b, 0, 300, 0); placeEel(w, c, -2000, 1500, 0);
+    a.pw.frost = w.time + 5;
+    const bx = b.pts[0].x, ax = a.pts[0].x, cx = c.pts[0].x;
+    for (let i = 0; i < 60; i++) w.step(1 / 60);
+    expect(b.pts[0].x - bx).toBeLessThan((a.pts[0].x - ax) * 0.7);   // b is in range: slowed
+    expect(c.pts[0].x - cx).toBeGreaterThan((a.pts[0].x - ax) * 0.9); // c is far away: normal speed
+    const before = w.food.filter(g => !g.dead && g.big).length;
+    w.powerups = [{ x: a.pts[0].x + 40, y: a.pts[0].y, type: 'feast', ph: 0 }];
+    w.step(1 / 60);
+    expect(w.food.filter(g => !g.dead && g.big).length).toBeGreaterThanOrEqual(before + 20);
+  });
 
   it('touching the arena rim is fatal', () => {
     const w = new World(quiet(), 6);

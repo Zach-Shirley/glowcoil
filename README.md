@@ -20,6 +20,11 @@ A neon snake arena. Eat the glowing dots to grow, boost to get in front of rival
   - ⚡ Surge (6 s) makes boost free and 20% faster.
   - ✖2 Double (10 s) makes food worth twice as much.
   - 🛡 Shield (20 s) absorbs one crash and gives a second of ghosting to slip free.
+  - ❄ Frost (6 s) slows every rival within 700 px to 55% speed.
+  - ✦ Feast (instant) bursts a ring of rich food around you.
+- **★ Daily challenge:** one seeded arena per day, identical for everyone and on every attempt. It has its own bot count, difficulty, arena look and a twist (Power Storm, Feast Day, Turbo Day or Classic). Your best for the day is saved.
+- **Arena looks:** Crimson Abyss, Nebula, Toxic Bog, Solar Deep.
+- **Records:** your top 10 runs on this device, with name, length, KOs, mode and date.
 - 15 skins.
 - P or Esc pauses. M mutes the music. Enter dives again after a run.
 - **Arenas:** Chill (15 bots, gentler), Normal (22), Frenzy (30 smarter, hungrier bots).
@@ -49,13 +54,14 @@ Vite and TypeScript, drawn on a 2D canvas, with no runtime dependencies.
 
 ## Verification
 
-- `npm test` (15 tests) covers:
+- `npm test` (17 tests) covers:
   - bot counts per arena, and spawns inside the arena
   - movement and length tracking mass, eating and growth
   - boost speed and cost, boost from the first second, no boost when nearly empty, and the spawn grace
   - head-on-body knockouts with kill credit and dropped food, and the arena wall
   - a 40-second Normal arena that stays populated without mass bot crashes
-  - each power-up's effect, orb pickup and restocking
+  - each power-up's effect (including Frost range and the Feast ring), orb pickup and restocking
+  - the daily seed being stable within a day and different between days
   - a Frenzy tick budget
 - Headless Chromium (Playwright, `scripts/shot.mjs`) at 1280×760 and 375×740 (touch) covers the menu, a run, a big snake, a knockout, the end screen with Enter to restart, no sideways scroll, and an offline reload. No console errors.
 - A separate AI agent play-tested the live site in a browser.

@@ -41,9 +41,13 @@
         <div class="skins" id="skins"></div>
         <div class="label">Arena</div>
         <div class="seg" id="modes"></div>
+        <p class="daily" id="daily-info" hidden></p>
+        <div class="label">Arena look</div>
+        <div class="themes" id="themes"></div>
         <button class="btn primary" id="play" type="button">Dive in</button>
         <div class="menu-row">
           <button class="btn small" id="how-btn" type="button">How to play</button>
+          <button class="btn small" id="rec-btn" type="button">Records</button>
           <button class="btn small" id="snd-btn" type="button">Sound: On</button>
         </div>
         <p class="best" id="best"></p>
@@ -58,12 +62,21 @@
           <li><b>Eat the glowing dots</b> to grow longer. Bigger ones are worth more.</li>
           <li><b>Boost</b> by holding the mouse button, <kbd>Space</kbd>, <kbd>W</kbd>, or the ⚡ button. It's fast, but it burns your length.</li>
           <li>If your <b>head touches another snake</b>, you're out. Get in front of rivals so <i>they</i> hit <i>you</i>, then eat the glow they drop.</li>
-          <li><b>Power-ups</b> glow in rings around the arena: 🧲 Magnet pulls food from far away, ⚡ Surge gives free, faster boost, ✖2 Double makes food worth twice as much, 🛡 Shield saves you from one crash. Bots grab them too!</li>
-          <li>Stay inside the glowing red ring.</li>
+          <li><b>Power-ups</b> glow in rings around the arena: 🧲 Magnet pulls food from far away, ⚡ Surge gives free, faster boost, ✖2 Double makes food worth twice as much, 🛡 Shield saves you from one crash, ❄ Frost slows rivals near you, ✦ Feast bursts out a ring of food. Bots grab them too!</li>
+          <li><b>★ Daily</b>: one arena a day, the same for everyone, with a twist. Beat your best today.</li>
+          <li>Stay inside the glowing ring.</li>
           <li>You flicker for 3 seconds after you dive in: you can pass through other snakes while you find your feet.</li>
           <li><kbd>P</kbd> or <kbd>Esc</kbd> pauses.</li>
         </ul>
         <button class="btn primary" id="how-close" type="button">Got it</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="records" hidden>
+      <div class="panel">
+        <h2>Your records</h2>
+        <ol class="records" id="rec-list"></ol>
+        <button class="btn primary" id="rec-close" type="button">Back</button>
       </div>
     </section>
 
