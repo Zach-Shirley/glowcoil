@@ -1,7 +1,7 @@
 {
-  "name": "Glowcoil",
-  "short_name": "Glowcoil",
-  "description": "A neon eel arena: eat glimmers, grow long, and coil your rivals in the abyss.",
+  "name": "Snake Arena.io",
+  "short_name": "Snake Arena",
+  "description": "A neon snake arena: eat glowing food, grow long, and cut off your rivals.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

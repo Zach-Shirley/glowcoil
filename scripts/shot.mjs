@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import fs from 'node:fs';
 const url = process.argv[2];
+const offline = process.argv[4] === 'offline';
 const req = createRequire(path.resolve(process.argv[3], 'package.json'));
 const { chromium } = req('playwright');
 fs.mkdirSync('test-shots', { recursive: true });
@@ -28,10 +29,20 @@ for (const [name, vp, touch] of [['desk', { width: 1280, height: 760 }, false], 
   await p.evaluate(() => { const g = window.__glow; g.world.setMass(g.me, 400); });
   await p.waitForTimeout(2500);
   await p.screenshot({ path: `test-shots/${name}-big.png` });
-  await p.evaluate(() => { const g = window.__glow; g.world.kill(g.me, g.world.eels[0]); g.world.events.push({ type: 'die', eel: g.me }); });
-  await p.waitForTimeout(1800);
+  await p.evaluate(() => { const m = window.__glow.me; const dx = 3195 - Math.hypot(m.pts[0].x, m.pts[0].y); const a = Math.atan2(m.pts[0].y, m.pts[0].x); for (const q of m.pts) { q.x += Math.cos(a) * dx; q.y += Math.sin(a) * dx; } });
+  await p.waitForTimeout(2200);
   await p.screenshot({ path: `test-shots/${name}-over.png` });
+  if (await p.isVisible('#over')) { await p.keyboard.press('Enter'); await p.waitForTimeout(500); console.log(name, 'restart state', await p.evaluate(() => window.__glow.state)); }
   console.log(name, 'over visible', await p.isVisible('#over'));
+}
+if (offline) {
+  const ctx = await b.newContext();
+  const p = await ctx.newPage();
+  await p.goto(url); await p.waitForTimeout(3000);
+  await p.reload(); await p.waitForTimeout(1500);
+  await ctx.setOffline(true);
+  await p.reload(); await p.waitForTimeout(2000);
+  console.log('offline title', await p.title(), 'menu visible', await p.isVisible('#play'));
 }
 console.log('errors', errors);
 await b.close();

@@ -45,7 +45,7 @@ const modesEl = $('modes');
 for (const m of MODES) {
   const b = document.createElement('button');
   b.type = 'button';
-  b.innerHTML = `${m.label}<small>${m.bots} eels</small>`;
+  b.innerHTML = `${m.label}<small>${m.bots} snakes</small>`;
   b.onclick = () => {
     if (mode === m) return;
     mode = m; store.set('mode', m.id); sfx.click(); paintModes();
@@ -96,7 +96,7 @@ function endRun() {
   const best = store.get<number>('best', 0);
   const isBest = len > best;
   if (isBest) store.set('best', len);
-  $('over-why').textContent = me.killedBy === 'quit' ? 'Run ended' : me.killedBy === 'the abyss wall' ? 'You touched the abyss wall' : `Coiled by ${me.killedBy}`;
+  $('over-why').textContent = me.killedBy === 'quit' ? 'Run ended' : me.killedBy === 'the arena wall' ? 'You touched the arena wall' : `Knocked out by ${me.killedBy}`;
   $('over-len').textContent = len.toLocaleString();
   $('over-rank').textContent = `#${peakRank}`;
   $('over-kills').textContent = String(me.kills);
@@ -240,7 +240,7 @@ function paintHud() {
   if (me) {
     $('len').textContent = scoreOf(me).toLocaleString();
     $('rank').textContent = rank ? `#${rank} of ${lb.length}` : '-';
-    $('kills').textContent = `${me.kills} coiled`;
+    $('kills').textContent = `${me.kills} KOs`;
   }
   const top = lb.slice(0, 10);
   let html = '<h4>Leaderboard</h4><ol>';
@@ -306,7 +306,7 @@ function handleEvent(ev: (typeof world.events)[number]) {
   if (!me) return;
   if (ev.type === 'eat' && ev.eel === me) sfx.eat((ev.v ?? 0) > 2);
   if (ev.type === 'kill' && ev.eel === me && ev.other) {
-    sfx.kill(); toast(`You coiled ${ev.other.name}!`); R.shake = 6;
+    sfx.kill(); toast(`You knocked out ${ev.other.name}!`); R.shake = 6;
   }
   if (ev.type === 'die' && ev.eel === me) {
     sfx.die(); R.shake = 18; endRun();

@@ -98,7 +98,7 @@ describe('world', () => {
     placeEel(w, me, ARENA_R - 60, 0, 0);
     for (let i = 0; i < 60; i++) w.step(1 / 60);
     expect(me.alive).toBe(false);
-    expect(me.killedBy).toBe('the abyss wall');
+    expect(me.killedBy).toBe('the arena wall');
   });
 
   it('bigger eels are wider and turn slower', () => {

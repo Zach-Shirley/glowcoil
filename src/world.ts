@@ -391,7 +391,7 @@ export class World {
     if (!e.alive) return;
     e.alive = false;
     e.boost = false;
-    e.killedBy = by ? by.name : 'the abyss wall';
+    e.killedBy = by ? by.name : 'the arena wall';
     e.respawnAt = this.time + 1.5 + this.rand() * 2.5;
     if (by) { by.kills++; this.events.push({ type: 'kill', eel: by, other: e }); }
     this.events.push({ type: 'die', eel: e, other: by ?? undefined });

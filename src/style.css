@@ -63,7 +63,8 @@ canvas#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 1
 .overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: radial-gradient(ellipse at center, rgba(10,2,14,.35), rgba(4,1,7,.78)); overflow-y: auto; }
 .panel { width: min(420px, 100%); text-align: center; padding: 26px 24px; border-radius: 26px; background: linear-gradient(160deg, rgba(40,10,40,.78), rgba(12,4,16,.88)); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 60px rgba(255,40,70,.12); animation: rise .35s cubic-bezier(.2,.9,.3,1.2); }
 @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.97); } }
-.logo { margin: 0; font-size: clamp(44px, 13vw, 62px); font-weight: 900; letter-spacing: -2px; line-height: 1; background: linear-gradient(180deg, #fff, #ffc6cf); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 22px rgba(255,59,78,.55)); }
+.logo { margin: 0; font-size: clamp(38px, 11vw, 56px); font-weight: 900; letter-spacing: -2px; line-height: 1; background: linear-gradient(180deg, #fff, #ffc6cf); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 22px rgba(255,59,78,.55)); }
+.logo small { font-size: .42em; letter-spacing: 0; color: #ff8a9a; -webkit-text-fill-color: #ff8a9a; }
 .logo span { background: linear-gradient(180deg, #ff6a7d, #ff2a48); -webkit-background-clip: text; background-clip: text; }
 .tag { color: var(--dim); margin: 8px 0 18px; font-size: 14px; }
 h2 { margin: 0 0 14px; font-size: 26px; }

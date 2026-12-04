@@ -4,13 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#0b0410" />
-    <meta name="description" content="Glowcoil: a neon eel arena. Eat glimmers to grow, boost to cut off rivals, and coil the biggest eels in the abyss." />
-    <meta property="og:title" content="Glowcoil" />
-    <meta property="og:description" content="Neon eels, a pitch-black abyss, and one rule: don't hit anyone's tail." />
+    <meta name="description" content="Snake Arena.io: a neon snake arena. Eat glowing food to grow, boost to cut off rivals, and take down the biggest snakes." />
+    <meta property="og:title" content="Snake Arena.io" />
+    <meta property="og:description" content="Neon snakes, a pitch-black arena, and one rule: don't hit anyone's tail." />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icon-192.png" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <title>Glowcoil</title>
+    <title>Snake Arena.io</title>
   </head>
   <body>
     <canvas id="scene"></canvas>
@@ -18,7 +18,7 @@
     <div class="hud" id="hud" hidden>
       <div class="stats glass">
         <div class="big"><b id="len">0</b><span>length</span></div>
-        <div class="row"><span id="rank">#1</span><span class="dot">•</span><span id="kills">0 coiled</span></div>
+        <div class="row"><span id="rank">#1</span><span class="dot">•</span><span id="kills">0 KOs</span></div>
       </div>
       <div class="board glass" id="board"></div>
       <div class="hud-btns">
@@ -33,9 +33,9 @@
 
     <section class="overlay" id="menu">
       <div class="panel">
-        <h1 class="logo">Glow<span>coil</span></h1>
-        <p class="tag">Neon eels. A pitch-black abyss. Don't touch anyone's tail.</p>
-        <input id="name" class="name" maxlength="16" placeholder="Your eel's name" autocomplete="off" spellcheck="false" />
+        <h1 class="logo">Snake <span>Arena</span><small>.io</small></h1>
+        <p class="tag">Neon snakes. A pitch-black arena. Don't touch anyone's tail.</p>
+        <input id="name" class="name" maxlength="16" placeholder="Your snake's name" autocomplete="off" spellcheck="false" />
         <div class="label">Skin <span id="skin-name"></span></div>
         <div class="skins" id="skins"></div>
         <div class="label">Arena</div>
@@ -54,9 +54,9 @@
         <h2>How to play</h2>
         <ul class="how">
           <li><b>Steer</b> with your mouse, or drag a thumb anywhere on a phone. Keys: <kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd>.</li>
-          <li><b>Eat glimmers</b> to grow longer. Bigger glimmers are worth more.</li>
+          <li><b>Eat the glowing dots</b> to grow longer. Bigger ones are worth more.</li>
           <li><b>Boost</b> by holding the mouse button, <kbd>Space</kbd>, <kbd>W</kbd>, or the ⚡ button. It's fast, but it burns your length.</li>
-          <li>If your <b>head touches another eel</b>, you're out. Get in front of rivals so <i>they</i> hit <i>you</i>, then eat the glimmers they drop.</li>
+          <li>If your <b>head touches another snake</b>, you're out. Get in front of rivals so <i>they</i> hit <i>you</i>, then eat the glow they drop.</li>
           <li>Stay inside the glowing red ring.</li>
           <li><kbd>P</kbd> or <kbd>Esc</kbd> pauses.</li>
         </ul>
@@ -70,7 +70,7 @@
         <h2 class="over-score"><b id="over-len">0</b><span>peak length</span></h2>
         <div class="over-stats">
           <div><b id="over-rank">-</b><span>best rank</span></div>
-          <div><b id="over-kills">0</b><span>coiled</span></div>
+          <div><b id="over-kills">0</b><span>KOs</span></div>
           <div><b id="over-time">0:00</b><span>survived</span></div>
         </div>
         <p class="best" id="over-best"></p>
