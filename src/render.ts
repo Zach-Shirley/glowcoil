@@ -1,5 +1,7 @@
 // Canvas renderer: abyss backdrop, glimmers, eels with pre-rendered glow sprites, arena rim.
-import { ARENA_R, MIN_BOOST_MASS, radiusOf, type World, type Eel } from './world';
+import { ARENA_R, MIN_BOOST_MASS, POWERS, radiusOf, type World, type Eel, type PowerType } from './world';
+
+interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string; text?: string }
 
 export interface Skin { name: string; a: string; b: string; glow: string }
 export const SKINS: Skin[] = [
@@ -13,6 +15,11 @@ export const SKINS: Skin[] = [
   { name: 'Abyss', a: '#7b6bff', b: '#1c1658', glow: '#6a5aff' },
   { name: 'Mint', a: '#4dffc3', b: '#0b6b5a', glow: '#2affb4' },
   { name: 'Rose', a: '#ff6fb1', b: '#7d1450', glow: '#ff4fa0' },
+  { name: 'Lava', a: '#ff8a1f', b: '#4a0a06', glow: '#ff5a10' },
+  { name: 'Phantom', a: '#cbbcff', b: '#251c45', glow: '#a894ff' },
+  { name: 'Lagoon', a: '#3bffea', b: '#1b2f8a', glow: '#2ad8ff' },
+  { name: 'Bubblegum', a: '#ffb3e6', b: '#a02a8a', glow: '#ff8ad8' },
+  { name: 'Midnight', a: '#5a7bff', b: '#0a0a26', glow: '#4a6aff' },
 ];
 export const FOOD_COLORS = ['#ff3b5c', '#38e8ff', '#9dff3a', '#e45bff', '#ffc93b', '#ff7a59', '#4dffc3'];
 
@@ -48,6 +55,26 @@ export class Renderer {
   private snow: { x: number; y: number; z: number; s: number }[] = [];
   shake = 0;
   graceLeft = 0;
+  parts: Particle[] = [];
+  private powerGlows: Record<string, HTMLCanvasElement> = {};
+
+  burst(x: number, y: number, color: string, n: number, speed: number, size = 4) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.28, s = speed * (0.3 + Math.random() * 0.9);
+      const max = 0.5 + Math.random() * 0.6;
+      this.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: max, max, size: size * (0.6 + Math.random() * 0.8), color });
+    }
+    if (this.parts.length > 900) this.parts.splice(0, this.parts.length - 900);
+  }
+  floatText(x: number, y: number, text: string, color: string) {
+    this.parts.push({ x, y, vx: 0, vy: -50, life: 1.3, max: 1.3, size: 20, color, text });
+  }
+  /** A snake bursting apart: sparks all along its body. */
+  deathBurst(e: Eel) {
+    const sk = SKINS[e.skin];
+    const step = Math.max(3, Math.floor(e.pts.length / 40));
+    for (let i = 0; i < e.pts.length; i += step) this.burst(e.pts[i].x, e.pts[i].y, i % 2 ? sk.a : sk.glow, 3, 140, 5);
+  }
 
   constructor(public canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
@@ -149,9 +176,68 @@ export class Renderer {
     }
     ctx.globalCompositeOperation = 'source-over';
 
+    // power-up orbs: a spinning ring around a bright core with an icon
+    for (const p of world.powerups) {
+      if (p.x < vx0 || p.x > vx1 || p.y < vy0 || p.y > vy1) continue;
+      const P = POWERS[p.type], s = (30 + Math.sin(p.ph * 2) * 4) / Math.max(0.75, Math.sqrt(cam.z));
+      if (!this.powerGlows[p.type]) this.powerGlows[p.type] = glowSprite(P.color);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(this.powerGlows[p.type], p.x - s * 3, p.y - s * 3, s * 6, s * 6);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = P.color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p.x, p.y, s, p.ph, p.ph + 4.4); ctx.stroke();
+      ctx.fillStyle = 'rgba(10,4,16,0.85)';
+      ctx.beginPath(); ctx.arc(p.x, p.y, s * 0.72, 0, 6.29); ctx.fill();
+      ctx.font = `700 ${Math.round(s * 0.8)}px system-ui, "Segoe UI Emoji", sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = P.color;
+      ctx.fillText(P.icon, p.x, p.y + 1);
+      ctx.textBaseline = 'alphabetic';
+    }
+
     // eels: smaller first, the player last so it stays readable
     const order = world.eels.filter(e => e.alive).sort((a, b) => (a === me ? 1 : b === me ? -1 : a.mass - b.mass));
     for (const e of order) this.drawEel(e, t, vx0, vx1, vy0, vy1, e === me);
+
+    // power auras on every snake that has one
+    for (const e of order) {
+      const h = e.pts[0], rr = radiusOf(e.mass);
+      if (h.x < vx0 || h.x > vx1 || h.y < vy0 || h.y > vy1) continue;
+      const has = (p: PowerType) => e.pw[p] > world.time;
+      if (has('shield')) {
+        ctx.strokeStyle = 'rgba(228,91,255,0.75)'; ctx.lineWidth = 3 / cam.z + 1;
+        ctx.beginPath(); ctx.arc(h.x, h.y, rr * 2.1 + Math.sin(t * 5) * 2, 0, 6.29); ctx.stroke();
+        ctx.fillStyle = 'rgba(228,91,255,0.12)'; ctx.fill();
+      }
+      if (has('magnet')) {
+        ctx.strokeStyle = 'rgba(56,232,255,0.35)'; ctx.lineWidth = 2;
+        ctx.setLineDash([6, 10]); ctx.lineDashOffset = -t * 40;
+        ctx.beginPath(); ctx.arc(h.x, h.y, (rr + 26 + rr * 0.6) * 3.2, 0, 6.29); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (has('surge') && e.boost && Math.random() < 0.7) this.burst(e.pts[Math.min(6, e.pts.length - 1)].x, e.pts[Math.min(6, e.pts.length - 1)].y, '#ffc93b', 1, 60, 3);
+      if (has('double') && Math.random() < 0.15) this.floatTiny(h.x, h.y, '#9dff3a');
+    }
+
+    // particles
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of this.parts) {
+      const a = Math.max(0, p.life / p.max);
+      if (p.text) continue;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.4 + a * 0.6), 0, 6.29); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    for (const p of this.parts) {
+      if (!p.text) continue;
+      ctx.globalAlpha = Math.min(1, p.life / p.max * 2);
+      ctx.font = `800 ${Math.round(p.size / cam.z)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text, p.x, p.y);
+    }
+    ctx.globalAlpha = 1;
 
     // names above heads
     ctx.textAlign = 'center';
@@ -172,6 +258,14 @@ export class Renderer {
     const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.6)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
+  }
+
+  floatTiny(x: number, y: number, color: string) {
+    this.parts.push({ x: x + (Math.random() - 0.5) * 20, y, vx: 0, vy: -40, life: 0.6, max: 0.6, size: 2.5, color });
+  }
+  stepParticles(dt: number) {
+    for (const p of this.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy = p.text ? p.vy : p.vy * 0.94; p.life -= dt; }
+    if (this.parts.length) this.parts = this.parts.filter(p => p.life > 0);
   }
 
   private drawEel(e: Eel, t: number, vx0: number, vx1: number, vy0: number, vy1: number, isMe: boolean) {
@@ -246,6 +340,7 @@ export class Renderer {
       g.fillStyle = SKINS[e.skin].glow + '66';
       for (let i = 0; i < e.pts.length; i += 20) g.fillRect(e.pts[i].x * k - 1, e.pts[i].y * k - 1, 2, 2);
     }
+    for (const p of world.powerups) { g.fillStyle = POWERS[p.type].color; g.beginPath(); g.arc(p.x * k, p.y * k, 1.8, 0, 6.29); g.fill(); }
     if (me && me.alive) {
       g.fillStyle = '#ffffff';
       for (let i = 0; i < me.pts.length; i += 12) g.fillRect(me.pts[i].x * k - 1, me.pts[i].y * k - 1, 2, 2);

@@ -120,6 +120,17 @@ export const sfx = {
     o.connect(lp); lp.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + 1.1);
     noise(t, 0.6, 0.12, 300, sfxBus, 'lowpass');
   },
+  power() {
+    if (!ctx || !sfxOn) return;
+    const t = ctx.currentTime;
+    [67, 71, 74, 79, 83].forEach((n, i) => tone(t + i * 0.04, midi(n), 0.35, 'sine', 0.08, sfxBus, 0.004));
+  },
+  pop() {
+    if (!ctx || !sfxOn) return;
+    const t = ctx.currentTime;
+    tone(t, midi(84), 0.25, 'square', 0.05, sfxBus, 0.003, 2400);
+    noise(t, 0.25, 0.1, 2000, sfxBus, 'bandpass');
+  },
   click() {
     if (!ctx || !sfxOn) return;
     tone(ctx.currentTime, 880, 0.06, 'sine', 0.05, sfxBus, 0.003);

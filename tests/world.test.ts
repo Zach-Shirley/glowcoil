@@ -119,6 +119,55 @@ describe('world', () => {
     expect(dropped).toBeGreaterThan(60 * 0.6);
   });
 
+  it('power-ups: magnet widens reach, double doubles food, surge boosts for free, shield absorbs one crash', () => {
+    const w = new World(quiet(), 31);
+    w.food.length = 0; w.powerups.length = 0;
+    const me = w.spawnPlayer('me', 0);
+    me.graceUntil = 0;
+    placeEel(w, me, 0, 0, 0);
+    // magnet: food 120 px to the side gets pulled in
+    w.spawnFood(0, 120, 1);
+    for (let i = 0; i < 20; i++) w.step(1 / 60);
+    expect(w.food.filter(g => !g.dead && g.v === 1).length).toBe(1);
+    me.pw.magnet = w.time + 5;
+    for (let i = 0; i < 30; i++) w.step(1 / 60);
+    expect(w.food.filter(g => !g.dead && g.v === 1).length).toBe(0);
+    // double
+    me.pw.double = w.time + 5;
+    const m0 = me.mass;
+    w.spawnFood(me.pts[0].x + 20, me.pts[0].y, 3);
+    for (let i = 0; i < 30; i++) w.step(1 / 60);
+    expect(me.mass - m0).toBeGreaterThan(5.9);
+    // surge: boosting costs nothing
+    me.pw.surge = w.time + 5; me.boost = true;
+    const m1 = me.mass;
+    for (let i = 0; i < 30; i++) w.step(1 / 60);
+    expect(me.mass).toBeGreaterThanOrEqual(m1);
+    me.boost = false;
+    // shield: a body hit pops the shield instead of knocking out
+    const wall = w.spawnBot(); wall.bot = false;
+    w.setMass(wall, 200);
+    const hx = me.pts[0].x + 60;
+    wall.pts = wall.pts.map((_, i) => ({ x: hx, y: me.pts[0].y - 400 + i * SP }));
+    me.pw.shield = w.time + 20;
+    let popped = false;
+    for (let i = 0; i < 40; i++) { w.step(1 / 60); if (w.events.some(e => e.type === 'power' && e.v === -1)) popped = true; }
+    expect(popped).toBe(true);
+    expect(me.alive).toBe(true);
+  });
+
+  it('picking up a power-up orb grants it, and the arena restocks orbs', () => {
+    const w = new World(quiet(), 32);
+    expect(w.powerups.length).toBeGreaterThan(5);
+    const me = w.spawnPlayer('me', 0);
+    placeEel(w, me, 0, 0, 0);
+    w.powerups = [{ x: 60, y: 0, type: 'magnet', ph: 0 }];
+    for (let i = 0; i < 30; i++) w.step(1 / 60);
+    expect(me.pw.magnet).toBeGreaterThan(w.time);
+    for (let i = 0; i < 60 * 30; i++) w.step(1 / 60);
+    expect(w.powerups.length).toBeGreaterThan(1);
+  }, 60000);
+
   it('touching the arena rim is fatal', () => {
     const w = new World(quiet(), 6);
     const me = w.spawnPlayer('me', 0);

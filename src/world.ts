@@ -38,6 +38,7 @@ export interface Eel {
   killedBy: string;
   bestMass: number;
   graceUntil: number;          // world time until which body hits are ignored (new players)
+  pw: Record<PowerType, number>; // world time each power runs until (shield: until used or expired)
 }
 
 export interface Glimmer {
@@ -52,7 +53,19 @@ export interface Glimmer {
   t: number;                   // life of the suck-in
 }
 
-export interface WorldEvent { type: 'eat' | 'die' | 'kill' | 'boostStart'; eel: Eel; other?: Eel; v?: number }
+export interface WorldEvent { type: 'eat' | 'die' | 'kill' | 'boostStart' | 'power'; eel: Eel; other?: Eel; v?: number; power?: PowerType }
+
+// Power-ups: glowing orbs scattered in the arena. Anyone can grab them, bots included.
+export type PowerType = 'magnet' | 'surge' | 'double' | 'shield';
+export const POWERS: Record<PowerType, { label: string; icon: string; secs: number; color: string; blurb: string }> = {
+  magnet: { label: 'Magnet', icon: '🧲', secs: 10, color: '#38e8ff', blurb: 'pulls food from far away' },
+  surge: { label: 'Surge', icon: '⚡', secs: 6, color: '#ffc93b', blurb: 'free, faster boost' },
+  double: { label: 'Double', icon: '✖2', secs: 10, color: '#9dff3a', blurb: 'food is worth double' },
+  shield: { label: 'Shield', icon: '🛡', secs: 20, color: '#e45bff', blurb: 'survive one crash' },
+};
+export const POWER_TYPES = Object.keys(POWERS) as PowerType[];
+export interface PowerUp { x: number; y: number; type: PowerType; ph: number }
+const POWER_COUNT = 9;
 
 export const radiusOf = (mass: number) => 9 + Math.min(26, Math.sqrt(mass) * 0.75);
 export const lengthOf = (mass: number) => 70 + mass * 3.2;
@@ -79,7 +92,7 @@ export const MODES: Mode[] = [
   { id: 'frenzy', label: 'Frenzy', bots: 30, skill: [0.55, 1], seedMass: 520 },
 ];
 
-export const SKIN_COUNT = 10;
+export const SKIN_COUNT = 15;
 const FOOD_TARGET = 1400;
 
 export class World {
@@ -102,12 +115,20 @@ export class World {
     this.rand = rng(seed);
     for (let i = 0; i < GRID_N * GRID_N; i++) { this.bodyGrid.push([]); this.foodGrid.push([]); }
     for (let i = 0; i < FOOD_TARGET; i++) this.spawnFood();
+    for (let i = 0; i < POWER_COUNT; i++) this.spawnPower();
     for (let i = 0; i < mode.bots; i++) {
       const e = this.spawnBot();
       // seed a spread of sizes so the leaderboard looks alive straight away
       const m = START_MASS + Math.pow(this.rand(), 2.2) * mode.seedMass;
       this.setMass(e, m);
     }
+  }
+
+  powerups: PowerUp[] = [];
+  has(e: Eel, p: PowerType) { return e.pw[p] > this.time; }
+  spawnPower() {
+    const p = this.randomPoint(400);
+    this.powerups.push({ x: p.x, y: p.y, type: POWER_TYPES[Math.floor(this.rand() * POWER_TYPES.length)], ph: this.rand() * 6 });
   }
 
   // ---------- spawning ----------
@@ -162,7 +183,7 @@ export class World {
     const e: Eel = {
       id: this.nextId++, name, skin, bot, skill, alive: true, mass: START_MASS, angle: a, want: a, boost: false,
       pts: [], kills: 0, born: this.time, dropAcc: 0, think: 0, target: null, mode: 'roam', huntId: 0,
-      respawnAt: 0, killedBy: '', bestMass: START_MASS, graceUntil: 0,
+      respawnAt: 0, killedBy: '', bestMass: START_MASS, graceUntil: 0, pw: { magnet: 0, surge: 0, double: 0, shield: 0 },
     };
     const n = Math.ceil(lengthOf(START_MASS) / SP);
     for (let i = 0; i < n; i++) e.pts.push({ x: p.x - Math.cos(a) * i * SP, y: p.y - Math.sin(a) * i * SP });
@@ -271,6 +292,8 @@ export class World {
     for (const e of this.eels) if (e.alive) this.eat(e, dt);
     this.collide();
     this.updateFood(dt);
+    for (const p of this.powerups) p.ph += dt * 2;
+    if (this.powerups.length < POWER_COUNT && this.rand() < dt / 4) this.spawnPower();
 
     // respawn bots after a short pause so the arena keeps its crowd
     for (let i = this.eels.length - 1; i >= 0; i--) {
@@ -290,8 +313,9 @@ export class World {
     const tr = turnRate(r) * (e.boost ? 0.8 : 1) * dt;
     e.angle += Math.max(-tr, Math.min(tr, d));
 
-    const boosting = e.boost && e.mass > MIN_BOOST_MASS;
-    const spd = BASE_SPEED * (boosting ? BOOST_MULT : 1) * (1 - Math.min(0.12, (r - 9) / 200));
+    const surge = this.has(e, 'surge');
+    const boosting = e.boost && (e.mass > MIN_BOOST_MASS || surge);
+    const spd = BASE_SPEED * (boosting ? BOOST_MULT * (surge ? 1.2 : 1) : 1) * (1 - Math.min(0.12, (r - 9) / 200));
     const h = e.pts[0];
     h.x += Math.cos(e.angle) * spd * dt;
     h.y += Math.sin(e.angle) * spd * dt;
@@ -305,7 +329,7 @@ export class World {
       dx = h.x - ax; dy = h.y - ay; dist = Math.hypot(dx, dy);
     }
 
-    if (boosting) {
+    if (boosting && !surge) {
       const lose = BOOST_COST * dt * (1 + e.mass / 900);
       e.mass -= lose;
       e.dropAcc += lose;
@@ -325,11 +349,19 @@ export class World {
   private eat(e: Eel, _dt: number) {
     const h = e.pts[0];
     const r = radiusOf(e.mass);
-    const reach = r + 26 + r * 0.6;
+    const reach = (r + 26 + r * 0.6) * (this.has(e, 'magnet') ? 3.2 : 1);
     this.forFoodNear(h.x, h.y, reach, g => {
       const dx = g.x - h.x, dy = g.y - h.y;
       if (dx * dx + dy * dy < reach * reach) { g.eatenBy = e.id; g.t = 0; }
     });
+    for (let i = this.powerups.length - 1; i >= 0; i--) {
+      const p = this.powerups[i], dx = p.x - h.x, dy = p.y - h.y, lim = r + 26;
+      if (dx * dx + dy * dy < lim * lim) {
+        e.pw[p.type] = this.time + POWERS[p.type].secs;
+        this.powerups.splice(i, 1);
+        this.events.push({ type: 'power', eel: e, power: p.type });
+      }
+    }
   }
 
   private grow(e: Eel, v: number) {
@@ -357,10 +389,11 @@ export class World {
         const h = e.pts[0];
         const k = Math.min(1, dt * 14);
         g.x += (h.x - g.x) * k; g.y += (h.y - g.y) * k;
-        if (g.t > 0.12) {
+        if (g.t > (this.has(e, 'magnet') ? 0.22 : 0.12)) {
           g.dead = true;
-          this.grow(e, g.v);
-          this.events.push({ type: 'eat', eel: e, v: g.v });
+          const v = g.v * (this.has(e, 'double') ? 2 : 1);
+          this.grow(e, v);
+          this.events.push({ type: 'eat', eel: e, v });
         }
         continue;
       }
@@ -386,7 +419,12 @@ export class World {
         const lim = (r * 0.5 + or * 0.75);
         if (dx * dx + dy * dy < lim * lim) { hit = o; return true; }
       });
-      if (hit) this.kill(e, hit);
+      if (hit && this.has(e, 'shield')) {
+        // the shield pops instead: a moment of ghosting to slip free
+        e.pw.shield = 0;
+        e.graceUntil = this.time + 1.2;
+        this.events.push({ type: 'power', eel: e, power: 'shield', v: -1 });
+      } else if (hit) this.kill(e, hit);
     }
   }
 
@@ -533,6 +571,12 @@ export class World {
       if (prey && ahead > 0.1 && this.rand() < 0.2 + e.skill * 0.4) {
         const lead = 90 + radiusOf(prey.mass) * 4 + e.skill * 80;
         e.target = { x: prey.pts[0].x + Math.cos(prey.angle) * lead, y: prey.pts[0].y + Math.sin(prey.angle) * lead };
+        // a much bigger, clever snake coils around its prey instead: orbit the prey's head so its body closes the ring
+        if (e.skill > 0.6 && e.mass > prey.mass * 3 && e.pts.length * SP > 900) {
+          const bearing = Math.atan2(h.y - prey.pts[0].y, h.x - prey.pts[0].x);
+          const ring = radiusOf(prey.mass) + radiusOf(e.mass) * 2 + 70;
+          e.target = { x: prey.pts[0].x + Math.cos(bearing + 0.8) * ring, y: prey.pts[0].y + Math.sin(bearing + 0.8) * ring };
+        }
         e.mode = 'hunt';
         e.huntId = prey.id;
         return;
@@ -561,6 +605,13 @@ export class World {
       const s = (g.v / d) * (1.2 - Math.abs(dd) / Math.PI * (0.4 + e.skill * 0.5));
       if (s > bestS) { bestS = s; best = g; }
     });
+    // power-ups are worth a detour
+    for (const p of this.powerups) {
+      const dx = p.x - h.x, dy = p.y - h.y, d = Math.hypot(dx, dy) + 30;
+      if (d > range) continue;
+      const s = 18 / d;
+      if (s > bestS) { bestS = s; best = { x: p.x, y: p.y, v: 18 } as Glimmer; }
+    }
     if (best) {
       const g = best as Glimmer;
       e.target = { x: g.x, y: g.y, rich: g.v > 2 } as Pt;

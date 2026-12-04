@@ -1,5 +1,5 @@
 import './style.css';
-import { World, MODES, MIN_BOOST_MASS, radiusOf, scoreOf, type Eel, type Mode } from './world';
+import { World, MODES, MIN_BOOST_MASS, POWERS, POWER_TYPES, radiusOf, scoreOf, type Eel, type Mode } from './world';
 import { Renderer, SKINS } from './render';
 import { initAudio, sfx, setMusic, setSfx, setIntensity } from './audio';
 
@@ -250,6 +250,16 @@ function paintHud() {
     $('rank').textContent = rank ? `#${rank} of ${lb.length}` : '-';
     $('kills').textContent = `${me.kills} KOs`;
   }
+  // active power-up chips with a draining bar
+  let chips = '';
+  if (me && me.alive) for (const p of POWER_TYPES) {
+    const left = me.pw[p] - world.time;
+    if (left <= 0) continue;
+    const P = POWERS[p];
+    chips += `<div class="chip" style="--c:${P.color}"><span>${P.icon}</span>${P.label}<i style="width:${Math.min(100, left / P.secs * 100)}%"></i></div>`;
+  }
+  const pe = $('powers');
+  if (pe.innerHTML !== chips) pe.innerHTML = chips;
   const top = lb.slice(0, 10);
   let html = '<h4>Leaderboard</h4><ol>';
   top.forEach((e, i) => { html += row(e, i + 1); });
@@ -257,9 +267,10 @@ function paintHud() {
   boardEl.innerHTML = html + '</ol>';
   function row(e: Eel, n: number) {
     const nm = e.name.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-    return `<li class="${e === me ? 'me' : ''}"><span class="n">${n}</span><i class="sw" style="background:${SKINS[e.skin].a}"></i><span class="nm">${nm}</span><span class="sc">${scoreOf(e).toLocaleString()}</span></li>`;
+    return `<li class="${e === me ? 'me' : ''}"><span class="n">${n}</span><i class="sw" style="background:${SKINS[e.skin].a}"></i><span class="nm">${nm}</span><span class="sc">${compact(scoreOf(e))}</span></li>`;
   }
 }
+function compact(n: number) { return n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1) + 'k' : n.toLocaleString(); }
 function toast(text: string) {
   const d = document.createElement('div');
   d.textContent = text;
@@ -300,6 +311,7 @@ function frame(now: number) {
     focus = attract;
   }
   if (focus && (focus.alive || focus !== me)) R.follow(focus, dt);
+  if (state !== 'paused') R.stepParticles(dt);
   if (me && me.alive) setIntensity(me.boost ? 1 : 0.2); else setIntensity(0);
   R.graceLeft = me && me.alive ? me.graceUntil - world.time : 0;
   R.draw(world, me && me.alive ? me : null, t);
@@ -311,11 +323,25 @@ function frame(now: number) {
   }
 }
 
+function onScreen(e: Eel) {
+  const p = e.pts[0], z = R.cam.z;
+  return Math.abs(p.x - R.cam.x) * z < R.w / 2 + 200 && Math.abs(p.y - R.cam.y) * z < R.h / 2 + 200;
+}
 function handleEvent(ev: (typeof world.events)[number]) {
+  if (ev.type === 'die' && onScreen(ev.eel)) R.deathBurst(ev.eel);
+  if (ev.type === 'power' && onScreen(ev.eel)) {
+    const P = POWERS[ev.power!], h = ev.eel.pts[0];
+    R.burst(h.x, h.y, P.color, ev.v === -1 ? 30 : 18, ev.v === -1 ? 260 : 160, 4);
+    if (ev.eel === me) {
+      if (ev.v === -1) { sfx.pop(); toast('🛡 Shield saved you!'); R.shake = 10; R.floatText(h.x, h.y - 40, 'SAVED!', P.color); }
+      else { sfx.power(); toast(`${P.icon} ${P.label}: ${P.blurb}`); R.floatText(h.x, h.y - 40, P.label.toUpperCase(), P.color); }
+    }
+  }
   if (!me) return;
   if (ev.type === 'eat' && ev.eel === me) sfx.eat((ev.v ?? 0) > 2);
   if (ev.type === 'kill' && ev.eel === me && ev.other) {
     sfx.kill(); toast(`You knocked out ${ev.other.name}!`); R.shake = 6;
+    R.floatText(me.pts[0].x, me.pts[0].y - 50, '+KO', '#ff6a7d');
   }
   if (ev.type === 'die' && ev.eel === me) {
     sfx.die(); R.shake = 18; endRun();

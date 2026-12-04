@@ -26,7 +26,8 @@ for (const [name, vp, touch] of [['desk', { width: 1280, height: 760 }, false], 
   const st = await p.evaluate(() => { const g = window.__glow; return { state: g.state, alive: g.me?.alive, mass: g.me?.mass, eels: g.world.eels.length }; });
   console.log(name, JSON.stringify(st));
   // grow the player to check the zoomed-out view
-  await p.evaluate(() => { const g = window.__glow; g.world.setMass(g.me, 400); });
+  await p.evaluate(() => { const g = window.__glow, w = g.world, m = g.me; w.setMass(m, 400); m.pw.shield = w.time + 20; m.pw.magnet = w.time + 10;
+    const h = m.pts[0]; w.powerups.push({ x: h.x + Math.cos(m.angle + 0.6) * 260, y: h.y + Math.sin(m.angle + 0.6) * 260, type: 'surge', ph: 0 }, { x: h.x + Math.cos(m.angle - 0.6) * 300, y: h.y + Math.sin(m.angle - 0.6) * 300, type: 'double', ph: 0 }); });
   await p.waitForTimeout(2500);
   await p.screenshot({ path: `test-shots/${name}-big.png` });
   await p.evaluate(() => { const m = window.__glow.me; const dx = 3195 - Math.hypot(m.pts[0].x, m.pts[0].y); const a = Math.atan2(m.pts[0].y, m.pts[0].x); for (const q of m.pts) { q.x += Math.cos(a) * dx; q.y += Math.sin(a) * dx; } });
