@@ -49,6 +49,7 @@ canvas#scene { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 1
 
 .boost { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: max(22px, env(safe-area-inset-bottom)); width: 88px; height: 88px; border-radius: 50%; border: 2px solid rgba(255,90,120,.55); background: radial-gradient(circle at 40% 35%, rgba(255,80,110,.55), rgba(90,8,30,.75)); color: #fff; font-size: 26px; pointer-events: auto; display: none; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 0 30px rgba(255,40,70,.4); touch-action: none; }
 .boost span { font-size: 10px; letter-spacing: 2px; font-weight: 800; }
+.boost.empty { opacity: .45; filter: grayscale(.6); }
 .boost.on { transform: scale(.94); box-shadow: 0 0 50px rgba(255,40,70,.85); }
 .touch .boost { display: flex; }
 

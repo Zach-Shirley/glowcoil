@@ -9,7 +9,8 @@ export const START_MASS = 12;
 export const BASE_SPEED = 175;
 export const BOOST_MULT = 2.05;
 const BOOST_COST = 7;                 // mass per second while boosting
-const MIN_BOOST_MASS = 14;
+export const MIN_BOOST_MASS = 7;     // a fresh snake (12) can boost straight away
+export const SPAWN_GRACE = 3;        // seconds a new player can pass through bodies
 
 export interface Pt { x: number; y: number }
 
@@ -36,6 +37,7 @@ export interface Eel {
   respawnAt: number;
   killedBy: string;
   bestMass: number;
+  graceUntil: number;          // world time until which body hits are ignored (new players)
 }
 
 export interface Glimmer {
@@ -160,7 +162,7 @@ export class World {
     const e: Eel = {
       id: this.nextId++, name, skin, bot, skill, alive: true, mass: START_MASS, angle: a, want: a, boost: false,
       pts: [], kills: 0, born: this.time, dropAcc: 0, think: 0, target: null, mode: 'roam', huntId: 0,
-      respawnAt: 0, killedBy: '', bestMass: START_MASS,
+      respawnAt: 0, killedBy: '', bestMass: START_MASS, graceUntil: 0,
     };
     const n = Math.ceil(lengthOf(START_MASS) / SP);
     for (let i = 0; i < n; i++) e.pts.push({ x: p.x - Math.cos(a) * i * SP, y: p.y - Math.sin(a) * i * SP });
@@ -176,6 +178,7 @@ export class World {
 
   spawnPlayer(name: string, skin: number): Eel {
     const e = this.makeEel(name || 'You', skin, false, 1);
+    e.graceUntil = this.time + SPAWN_GRACE;
     this.eels.push(e);
     return e;
   }
@@ -372,12 +375,12 @@ export class World {
 
   private collide() {
     for (const e of this.eels) {
-      if (!e.alive) continue;
+      if (!e.alive || this.time < e.graceUntil) continue;
       const h = e.pts[0];
       const r = radiusOf(e.mass);
       let hit: Eel | null = null;
       this.forBodyNear(h.x, h.y, r + 40, (o, _i, p) => {
-        if (o === e || !o.alive) return;
+        if (o === e || !o.alive || this.time < o.graceUntil) return;   // a spawning ghost is harmless both ways
         const or = radiusOf(o.mass);
         const dx = p.x - h.x, dy = p.y - h.y;
         const lim = (r * 0.5 + or * 0.75);
@@ -511,7 +514,7 @@ export class World {
       if (dx * dx + dy * dy < 400 * 400 && (e.target as any).rich) boost = true;
     }
     if (ahead > 0.7 && e.skill < 0.4) boost = false;
-    e.boost = boost && e.mass > MIN_BOOST_MASS + 6;
+    e.boost = boost && e.mass > MIN_BOOST_MASS + 12;
   }
 
   private botChooseTarget(e: Eel, r: number) {

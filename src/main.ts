@@ -1,5 +1,5 @@
 import './style.css';
-import { World, MODES, radiusOf, scoreOf, type Eel, type Mode } from './world';
+import { World, MODES, MIN_BOOST_MASS, radiusOf, scoreOf, type Eel, type Mode } from './world';
 import { Renderer, SKINS } from './render';
 import { initAudio, sfx, setMusic, setSfx, setIntensity } from './audio';
 
@@ -175,8 +175,15 @@ canvas.addEventListener('touchend', endTouch);
 canvas.addEventListener('touchcancel', endTouch);
 
 const boostBtn = $('boost');
-const boostOn = (e: Event) => { e.preventDefault(); input.boost = true; boostBtn.classList.add('on'); };
-const boostOff = (e: Event) => { e.preventDefault(); input.boost = false; boostBtn.classList.remove('on'); };
+// a quick tap still gives a short burst (at least 300 ms), holding keeps boosting
+let boostDownAt = 0, boostTimer = 0;
+const boostOn = (e: Event) => { e.preventDefault(); clearTimeout(boostTimer); boostDownAt = performance.now(); input.boost = true; boostBtn.classList.add('on'); };
+const boostOff = (e: Event) => {
+  e.preventDefault();
+  const left = 300 - (performance.now() - boostDownAt);
+  const stop = () => { input.boost = false; boostBtn.classList.remove('on'); };
+  if (left > 0) boostTimer = window.setTimeout(stop, left); else stop();
+};
 boostBtn.addEventListener('touchstart', boostOn, { passive: false });
 boostBtn.addEventListener('touchend', boostOff);
 boostBtn.addEventListener('touchcancel', boostOff);
@@ -226,7 +233,8 @@ function applyInput(dt: number) {
   }
   const was = me.boost;
   me.boost = input.boost;
-  if (me.boost && !was && me.mass > 14) sfx.boost();
+  if (me.boost && !was && me.mass > MIN_BOOST_MASS) sfx.boost();
+  boostBtn.classList.toggle('empty', me.mass <= MIN_BOOST_MASS);
   void dt;
 }
 
@@ -293,6 +301,7 @@ function frame(now: number) {
   }
   if (focus && (focus.alive || focus !== me)) R.follow(focus, dt);
   if (me && me.alive) setIntensity(me.boost ? 1 : 0.2); else setIntensity(0);
+  R.graceLeft = me && me.alive ? me.graceUntil - world.time : 0;
   R.draw(world, me && me.alive ? me : null, t);
   hudTimer -= dt;
   if (state !== 'menu' && hudTimer <= 0) {

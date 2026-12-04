@@ -14,6 +14,7 @@ A neon snake arena. Eat the glowing dots to grow, boost to get in front of rival
 - **Boost:** hold the mouse button, Space, W or ↑, or the ⚡ button on touch. It's fast, but it burns length and leaves a trail of glow behind you.
 - If your **head** touches another snake's body, you're out. Cut in front of rivals so *they* hit *you*.
 - Stay inside the glowing red ring.
+- For your first 3 seconds you flicker and can pass through other snakes. Boost works from the start, and a tap on ⚡ gives a short burst.
 - P or Esc pauses. M mutes the music. Enter dives again after a run.
 - **Arenas:** Chill (15 bots, gentler), Normal (22), Frenzy (30 smarter, hungrier bots).
 - Your best length is saved on your device.
@@ -42,10 +43,10 @@ Vite and TypeScript, drawn on a 2D canvas, with no runtime dependencies.
 
 ## Verification
 
-- `npm test` (11 tests) covers:
+- `npm test` (13 tests) covers:
   - bot counts per arena, and spawns inside the arena
   - movement and length tracking mass, eating and growth
-  - boost speed and cost, and no boost when too small
+  - boost speed and cost, boost from the first second, no boost when nearly empty, and the spawn grace
   - head-on-body knockouts with kill credit and dropped food, and the arena wall
   - a 40-second Normal arena that stays populated without mass bot crashes
   - a Frenzy tick budget

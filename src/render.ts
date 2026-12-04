@@ -1,5 +1,5 @@
 // Canvas renderer: abyss backdrop, glimmers, eels with pre-rendered glow sprites, arena rim.
-import { ARENA_R, radiusOf, type World, type Eel } from './world';
+import { ARENA_R, MIN_BOOST_MASS, radiusOf, type World, type Eel } from './world';
 
 export interface Skin { name: string; a: string; b: string; glow: string }
 export const SKINS: Skin[] = [
@@ -47,6 +47,7 @@ export class Renderer {
   private foods: HTMLCanvasElement[];
   private snow: { x: number; y: number; z: number; s: number }[] = [];
   shake = 0;
+  graceLeft = 0;
 
   constructor(public canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
@@ -179,7 +180,7 @@ export class Renderer {
     const pts = e.pts;
     const step = Math.max(1, Math.round((r * 0.42) / 5));
     const glow = this.glows[e.skin], [ballA, ballB] = this.balls[e.skin];
-    const boosting = e.boost && e.mass > 14;
+    const boosting = e.boost && e.mass > MIN_BOOST_MASS;
     // glow halo (additive), sparser
     ctx.globalCompositeOperation = 'lighter';
     const gs = r * (boosting ? 4.2 : 3);
@@ -193,6 +194,8 @@ export class Renderer {
     ctx.globalCompositeOperation = 'source-over';
     // body: tail to head, banded stripes, tapering tail
     const n = pts.length;
+    const ghost = isMe && this.graceLeft > 0;
+    if (ghost) ctx.globalAlpha = 0.45 + 0.25 * Math.sin(t * 14);
     for (let i = n - 1; i >= 0; i -= step) {
       const p = pts[i];
       if (p.x < vx0 - r || p.x > vx1 + r || p.y < vy0 - r || p.y > vy1 + r) continue;
@@ -201,6 +204,7 @@ export class Renderer {
       const band = Math.floor(i / (step * 3)) % 4 === 0;
       ctx.drawImage(band ? ballB : ballA, p.x - rr, p.y - rr, rr * 2, rr * 2);
     }
+    ctx.globalAlpha = 1;
     // head + eyes
     const hd = pts[0];
     if (hd.x < vx0 - 50 || hd.x > vx1 + 50 || hd.y < vy0 - 50 || hd.y > vy1 + 50) return;
@@ -219,6 +223,10 @@ export class Renderer {
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.lineWidth = 2 / this.cam.z;
       ctx.beginPath(); ctx.arc(hd.x, hd.y, r * 1.5 + Math.sin(t * 4) * 2, 0, 6.29); ctx.stroke();
+      // a small white pointer above your head so you can always find yourself
+      const py = hd.y - r - 16 / this.cam.z, s = 7 / this.cam.z;
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath(); ctx.moveTo(hd.x - s, py - s * 1.3); ctx.lineTo(hd.x + s, py - s * 1.3); ctx.lineTo(hd.x, py); ctx.closePath(); ctx.fill();
     }
   }
 

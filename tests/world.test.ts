@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { World, MODES, ARENA_R, START_MASS, lengthOf, SP, radiusOf, type Eel } from '../src/world';
+import { World, MODES, ARENA_R, START_MASS, MIN_BOOST_MASS, lengthOf, SP, radiusOf, type Eel } from '../src/world';
 
 const quiet = () => ({ ...MODES[0], bots: 0 });
 
@@ -63,9 +63,35 @@ describe('world', () => {
     const w = new World(quiet(), 4);
     const a = w.spawnPlayer('a', 0);
     placeEel(w, a, 0, 0, 0);
+    w.setMass(a, MIN_BOOST_MASS - 1);
     a.boost = true;
     for (let i = 0; i < 30; i++) w.step(1 / 60);
-    expect(a.mass).toBeGreaterThanOrEqual(START_MASS - 0.01);
+    expect(a.mass).toBeGreaterThanOrEqual(MIN_BOOST_MASS - 1.01);
+  });
+
+  it('a fresh snake can boost straight away', () => {
+    const w = new World(quiet(), 4);
+    const a = w.spawnPlayer('a', 0);
+    placeEel(w, a, 0, 0, 0);
+    a.boost = true;
+    for (let i = 0; i < 20; i++) w.step(1 / 60);
+    expect(a.mass).toBeLessThan(START_MASS);
+  });
+
+  it('a new player passes through bodies during the spawn grace, then can be knocked out', () => {
+    const w = new World(quiet(), 9);
+    w.food.length = 0;
+    const wall = w.spawnBot(); wall.bot = false;
+    w.setMass(wall, 200);
+    wall.pts = wall.pts.map((_, i) => ({ x: 100, y: -400 + i * SP }));
+    const me = w.spawnPlayer('me', 0);
+    placeEel(w, me, 0, 0, 0);
+    for (let i = 0; i < 60; i++) w.step(1 / 60);
+    expect(me.alive).toBe(true);
+    me.graceUntil = 0;
+    placeEel(w, me, 60, 0, 0);
+    for (let i = 0; i < 60 && me.alive; i++) w.step(1 / 60);
+    expect(me.alive).toBe(false);
   });
 
   it('a head that hits another body dies, credits the kill, and drops food worth most of its mass', () => {
@@ -77,6 +103,7 @@ describe('world', () => {
     wall.pts = wall.pts.map((_, i) => ({ x: 200, y: -400 + i * SP }));
     wall.angle = wall.want = Math.PI / 2;
     const me = w.spawnPlayer('me', 0);
+    me.graceUntil = 0;
     w.setMass(me, 60);
     placeEel(w, me, 0, 0, 0);
     let died = false;
