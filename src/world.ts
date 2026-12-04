@@ -104,7 +104,9 @@ export function dailyMode(d = new Date()): { mode: Mode; seed: number; key: stri
   let seed = 2166136261;
   for (const c of key) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619) >>> 0;
   const R = rng(seed);
-  const twist = TWISTS[Math.floor(R() * TWISTS.length)];
+  // twists rotate day by day (from a seeded start) so they don't come in streaks
+  const dayNo = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  const twist = TWISTS[(dayNo + Math.floor(R() * 2)) % TWISTS.length];
   const bots = 18 + Math.floor(R() * 9);
   const lo = 0.3 + R() * 0.2;
   return { key, seed, mode: { id: 'daily', label: 'Daily', bots, skill: [lo, lo + 0.45], seedMass: 300 + Math.floor(R() * 200), twist, theme: Math.floor(R() * 4) } };

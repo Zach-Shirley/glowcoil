@@ -225,8 +225,10 @@ export class Renderer {
         ctx.setLineDash([]);
       }
       if (has('frost')) {
-        ctx.strokeStyle = 'rgba(191,230,255,0.18)'; ctx.lineWidth = 2;
+        ctx.strokeStyle = `rgba(191,230,255,${0.35 + Math.sin(t * 4) * 0.12})`; ctx.lineWidth = 4 / cam.z;
+        ctx.setLineDash([18 / cam.z, 12 / cam.z]); ctx.lineDashOffset = t * 30;
         ctx.beginPath(); ctx.arc(h.x, h.y, 700, 0, 6.29); ctx.stroke();
+        ctx.setLineDash([]);
         if (Math.random() < 0.5) this.floatTiny(h.x + (Math.random() - 0.5) * 60, h.y + (Math.random() - 0.5) * 60, '#bfe6ff');
       }
       if (world.frozen(e) && Math.random() < 0.25) this.floatTiny(h.x, h.y, '#bfe6ff');

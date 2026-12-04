@@ -70,6 +70,7 @@ function paintModes() {
     d.innerHTML = `<b>Daily challenge · ${daily.key}</b> ${mode.twist!.name}: ${mode.twist!.blurb}. ${mode.bots} bots in the ${THEMES[mode.theme!].name}. Same arena for everyone today.${db ? ` Your best today: <b>${db.toLocaleString()}</b>` : ''}`;
   }
   themesEl.classList.toggle('locked', mode.id === 'daily');
+  $('theme-label').textContent = mode.id === 'daily' ? "Arena look · set by today's Daily" : 'Arena look';
   if (themesEl.children.length) paintThemes();
 }
 const themesEl = $('themes');
@@ -140,6 +141,7 @@ function endRun() {
   if (mode.id === 'daily') {
     const dm = store.get<Record<string, number>>('daily', {});
     if (len > (dm[daily.key] ?? 0)) { dm[daily.key] = len; dailyNote = ' · ★ Daily best!'; }
+    else dailyNote = ` · Today's best: ${(dm[daily.key] ?? 0).toLocaleString()}`;
     for (const k of Object.keys(dm)) if (k < daily.key && Object.keys(dm).length > 30) delete dm[k];
     store.set('daily', dm);
   }
