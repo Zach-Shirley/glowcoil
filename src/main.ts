@@ -1,0 +1,334 @@
+import './style.css';
+import { World, MODES, radiusOf, scoreOf, type Eel, type Mode } from './world';
+import { Renderer, SKINS } from './render';
+import { initAudio, sfx, setMusic, setSfx, setIntensity } from './audio';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const store = {
+  get<T>(k: string, d: T): T { try { const v = localStorage.getItem('glowcoil.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k: string, v: unknown) { try { localStorage.setItem('glowcoil.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+
+const canvas = $<HTMLCanvasElement>('scene');
+const R = new Renderer(canvas);
+let mode: Mode = MODES.find(m => m.id === store.get('mode', 'normal')) ?? MODES[1];
+let world = new World(mode, (Math.random() * 1e9) | 0);
+let me: Eel | null = null;
+let state: 'menu' | 'play' | 'dead' | 'paused' = 'menu';
+let skin = store.get('skin', 0);
+let soundOn = store.get('sound', true);
+let musicOn = store.get('music', true);
+let peakRank = 99, deadAt = 0;
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (isTouch) document.body.classList.add('touch');
+
+// ---------- menu ----------
+const nameInput = $<HTMLInputElement>('name');
+nameInput.value = store.get('name', '');
+const skinsEl = $('skins');
+SKINS.forEach((s, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.title = s.name;
+  b.setAttribute('aria-label', `${s.name} skin`);
+  b.style.background = `radial-gradient(circle at 38% 34%, #fff 0 6%, ${s.a} 20%, ${s.b} 78%)`;
+  b.style.color = s.glow;
+  b.onclick = () => { skin = i; store.set('skin', i); sfx.click(); paintSkins(); };
+  skinsEl.appendChild(b);
+});
+function paintSkins() {
+  [...skinsEl.children].forEach((c, i) => c.classList.toggle('sel', i === skin));
+  $('skin-name').textContent = SKINS[skin].name;
+}
+paintSkins();
+const modesEl = $('modes');
+for (const m of MODES) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.innerHTML = `${m.label}<small>${m.bots} eels</small>`;
+  b.onclick = () => {
+    if (mode === m) return;
+    mode = m; store.set('mode', m.id); sfx.click(); paintModes();
+    world = new World(mode, (Math.random() * 1e9) | 0);
+  };
+  b.dataset.mode = m.id;
+  modesEl.appendChild(b);
+}
+function paintModes() { [...modesEl.children].forEach(c => c.classList.toggle('sel', (c as HTMLElement).dataset.mode === mode.id)); }
+paintModes();
+function paintBest() {
+  const b = store.get<number>('best', 0);
+  $('best').textContent = b ? `Your best length: ${b.toLocaleString()}` : '';
+}
+paintBest();
+function paintSound() {
+  $('snd-btn').textContent = `Sound: ${soundOn ? 'On' : 'Off'}`;
+  $('mute').classList.toggle('off', !(soundOn && musicOn));
+  setSfx(soundOn); setMusic(soundOn && musicOn);
+}
+paintSound();
+
+function show(id: 'menu' | 'how' | 'over' | 'paused' | null) {
+  for (const o of ['menu', 'how', 'over', 'paused']) $(o).hidden = o !== id;
+  $('hud').hidden = !(state === 'play' || state === 'paused' || state === 'dead') || id === 'menu' || id === 'how';
+}
+
+function startRun() {
+  initAudio();
+  paintSound();
+  const name = nameInput.value.trim().slice(0, 16) || 'You';
+  store.set('name', nameInput.value.trim());
+  if (world.mode !== mode) world = new World(mode, (Math.random() * 1e9) | 0);
+  me = world.spawnPlayer(name, skin);
+  R.snap(me);
+  peakRank = 99;
+  input.boost = false; input.keyTurn = 0;
+  state = 'play';
+  show(null);
+  $('feed').innerHTML = '';
+}
+
+function endRun() {
+  if (!me) return;
+  state = 'dead';
+  deadAt = performance.now();
+  const len = Math.floor(me.bestMass * 10);
+  const best = store.get<number>('best', 0);
+  const isBest = len > best;
+  if (isBest) store.set('best', len);
+  $('over-why').textContent = me.killedBy === 'quit' ? 'Run ended' : me.killedBy === 'the abyss wall' ? 'You touched the abyss wall' : `Coiled by ${me.killedBy}`;
+  $('over-len').textContent = len.toLocaleString();
+  $('over-rank').textContent = `#${peakRank}`;
+  $('over-kills').textContent = String(me.kills);
+  const secs = Math.floor(world.time - me.born);
+  $('over-time').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  $('over-best').textContent = isBest ? '★ New best length!' : `Best: ${Math.max(best, len).toLocaleString()}`;
+  paintBest();
+  setTimeout(() => { if (state === 'dead') show('over'); }, 1100);
+}
+
+$('play').onclick = () => { sfx.click(); startRun(); };
+$('how-btn').onclick = () => { initAudio(); sfx.click(); show('how'); };
+$('how-close').onclick = () => { sfx.click(); show('menu'); };
+$('snd-btn').onclick = () => { initAudio(); soundOn = !soundOn; store.set('sound', soundOn); paintSound(); sfx.click(); };
+$('mute').onclick = () => {
+  initAudio();
+  if (!soundOn) { soundOn = true; musicOn = true; } else musicOn = !musicOn;
+  store.set('sound', soundOn); store.set('music', musicOn); paintSound();
+};
+$('again').onclick = () => { sfx.click(); startRun(); };
+$('to-menu').onclick = () => { sfx.click(); goMenu(); };
+$('pause').onclick = () => togglePause();
+$('resume').onclick = () => togglePause();
+$('quit').onclick = () => {
+  if (!me || !me.alive) return;
+  world.kill(me, null);
+  me.killedBy = 'quit';
+  state = 'play';
+  endRun();
+};
+nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); startRun(); } e.stopPropagation(); });
+
+function goMenu() {
+  me = null; state = 'menu'; show('menu'); paintBest();
+}
+function togglePause() {
+  if (state === 'play') { state = 'paused'; show('paused'); }
+  else if (state === 'paused') { state = 'play'; show(null); last = performance.now(); }
+}
+
+// ---------- input ----------
+const input = { mx: 0, my: 0, mouseActive: false, boost: false, keyTurn: 0, keys: new Set<string>(), stickId: -1, sx: 0, sy: 0, stickA: null as number | null };
+
+canvas.addEventListener('mousemove', e => { input.mx = e.clientX; input.my = e.clientY; input.mouseActive = true; });
+canvas.addEventListener('mousedown', e => { if (e.button === 0) input.boost = true; input.mouseActive = true; });
+window.addEventListener('mouseup', () => { if (!input.keys.has('boost')) input.boost = false; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+const stick = $('stick'), knob = $('knob');
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  for (const t of Array.from(e.changedTouches)) {
+    if (input.stickId === -1) {
+      input.stickId = t.identifier; input.sx = t.clientX; input.sy = t.clientY;
+      stick.hidden = state !== 'play';
+      stick.style.left = t.clientX + 'px'; stick.style.top = t.clientY + 'px';
+      knob.style.transform = '';
+    }
+  }
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of Array.from(e.changedTouches)) {
+    if (t.identifier !== input.stickId) continue;
+    const dx = t.clientX - input.sx, dy = t.clientY - input.sy, d = Math.hypot(dx, dy);
+    if (d > 10) input.stickA = Math.atan2(dy, dx);
+    const k = Math.min(1, 40 / (d || 1));
+    knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    input.mouseActive = false;
+  }
+}, { passive: false });
+const endTouch = (e: TouchEvent) => {
+  for (const t of Array.from(e.changedTouches)) if (t.identifier === input.stickId) { input.stickId = -1; stick.hidden = true; }
+};
+canvas.addEventListener('touchend', endTouch);
+canvas.addEventListener('touchcancel', endTouch);
+
+const boostBtn = $('boost');
+const boostOn = (e: Event) => { e.preventDefault(); input.boost = true; boostBtn.classList.add('on'); };
+const boostOff = (e: Event) => { e.preventDefault(); input.boost = false; boostBtn.classList.remove('on'); };
+boostBtn.addEventListener('touchstart', boostOn, { passive: false });
+boostBtn.addEventListener('touchend', boostOff);
+boostBtn.addEventListener('touchcancel', boostOff);
+boostBtn.addEventListener('mousedown', boostOn);
+boostBtn.addEventListener('mouseup', boostOff);
+
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (state === 'play') {
+    if (k === 'arrowleft' || k === 'a') { input.keys.add('l'); input.mouseActive = false; }
+    if (k === 'arrowright' || k === 'd') { input.keys.add('r'); input.mouseActive = false; }
+    if (k === ' ' || k === 'w' || k === 'arrowup' || k === 'shift') { input.keys.add('boost'); input.boost = true; e.preventDefault(); }
+    if (k === 'p' || k === 'escape') togglePause();
+  } else if (state === 'paused') {
+    if (k === 'p' || k === 'escape') togglePause();
+  } else if (state === 'dead') {
+    if (k === 'enter' && !$('over').hidden) startRun();
+    if (k === 'escape' && !$('over').hidden) goMenu();
+  } else if (state === 'menu') {
+    if (k === 'enter' && !$('menu').hidden) startRun();
+    if (k === 'escape' && !$('how').hidden) show('menu');
+  }
+  if (k === 'm') { initAudio(); $('mute').click(); }
+});
+window.addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft' || k === 'a') input.keys.delete('l');
+  if (k === 'arrowright' || k === 'd') input.keys.delete('r');
+  if (k === ' ' || k === 'w' || k === 'arrowup' || k === 'shift') { input.keys.delete('boost'); input.boost = false; }
+});
+window.addEventListener('blur', () => { input.keys.clear(); input.boost = false; });
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
+window.addEventListener('resize', () => R.resize());
+
+function applyInput(dt: number) {
+  if (!me || !me.alive) return;
+  const turnL = input.keys.has('l'), turnR = input.keys.has('r');
+  if (turnL || turnR) {
+    me.want = me.angle + (turnR ? 1 : 0) * 0.9 - (turnL ? 1 : 0) * 0.9;
+  } else if (input.stickId !== -1 && input.stickA !== null) {
+    me.want = input.stickA;
+  } else if (input.mouseActive) {
+    // aim from the head's screen position toward the cursor
+    const hx = R.w / 2 + (me.pts[0].x - R.cam.x) * R.cam.z, hy = R.h / 2 + (me.pts[0].y - R.cam.y) * R.cam.z;
+    const dx = input.mx - hx, dy = input.my - hy;
+    if (dx * dx + dy * dy > 64) me.want = Math.atan2(dy, dx);
+  }
+  const was = me.boost;
+  me.boost = input.boost;
+  if (me.boost && !was && me.mass > 14) sfx.boost();
+  void dt;
+}
+
+// ---------- HUD ----------
+const boardEl = $('board');
+let hudTimer = 0;
+function paintHud() {
+  const lb = world.leaderboard();
+  const rank = me && me.alive ? lb.indexOf(me) + 1 : 0;
+  if (rank) peakRank = Math.min(peakRank, rank);
+  if (me) {
+    $('len').textContent = scoreOf(me).toLocaleString();
+    $('rank').textContent = rank ? `#${rank} of ${lb.length}` : '-';
+    $('kills').textContent = `${me.kills} coiled`;
+  }
+  const top = lb.slice(0, 10);
+  let html = '<h4>Leaderboard</h4><ol>';
+  top.forEach((e, i) => { html += row(e, i + 1); });
+  if (me && me.alive && rank > 10) html += '<li class="sep">⋯</li>' + row(me, rank);
+  boardEl.innerHTML = html + '</ol>';
+  function row(e: Eel, n: number) {
+    const nm = e.name.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+    return `<li class="${e === me ? 'me' : ''}"><span class="n">${n}</span><i class="sw" style="background:${SKINS[e.skin].a}"></i><span class="nm">${nm}</span><span class="sc">${scoreOf(e).toLocaleString()}</span></li>`;
+  }
+}
+function toast(text: string) {
+  const d = document.createElement('div');
+  d.textContent = text;
+  const f = $('feed');
+  f.appendChild(d);
+  while (f.children.length > 3) f.firstChild!.remove();
+  setTimeout(() => d.remove(), 2700);
+}
+
+// ---------- loop ----------
+const STEP = 1 / 60;
+let last = performance.now(), acc = 0, t = 0;
+let attract: Eel | null = null, attractTimer = 0;
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  let dt = (now - last) / 1000; last = now;
+  if (dt > 0.25) dt = 0.25;
+  t += dt;
+  if (state !== 'paused') {
+    acc += dt;
+    while (acc >= STEP) {
+      applyInput(STEP);
+      world.step(STEP);
+      for (const ev of world.events) handleEvent(ev);
+      acc -= STEP;
+    }
+  }
+  // camera: the player, or a cinematic tour of the leaders on the menu
+  let focus: Eel | null = me && (me.alive || state === 'dead') ? me : null;
+  if (!focus || state === 'menu') {
+    attractTimer -= dt;
+    if (!attract || !attract.alive || attractTimer <= 0) {
+      const lb = world.leaderboard();
+      attract = lb[Math.floor(Math.random() * Math.min(5, lb.length))] ?? null;
+      attractTimer = 12;
+      if (attract && state === 'menu') R.snap(attract);
+    }
+    focus = attract;
+  }
+  if (focus && (focus.alive || focus !== me)) R.follow(focus, dt);
+  if (me && me.alive) setIntensity(me.boost ? 1 : 0.2); else setIntensity(0);
+  R.draw(world, me && me.alive ? me : null, t);
+  hudTimer -= dt;
+  if (state !== 'menu' && hudTimer <= 0) {
+    hudTimer = 0.25;
+    paintHud();
+    R.drawMinimap($<HTMLCanvasElement>('minimap'), world, me);
+  }
+}
+
+function handleEvent(ev: (typeof world.events)[number]) {
+  if (!me) return;
+  if (ev.type === 'eat' && ev.eel === me) sfx.eat((ev.v ?? 0) > 2);
+  if (ev.type === 'kill' && ev.eel === me && ev.other) {
+    sfx.kill(); toast(`You coiled ${ev.other.name}!`); R.shake = 6;
+  }
+  if (ev.type === 'die' && ev.eel === me) {
+    sfx.die(); R.shake = 18; endRun();
+  }
+  // nearby big deaths shake the camera a touch
+  if (ev.type === 'die' && ev.eel !== me && me.alive && ev.eel.mass > 150) {
+    const dx = ev.eel.pts[0].x - me.pts[0].x, dy = ev.eel.pts[0].y - me.pts[0].y;
+    if (dx * dx + dy * dy < 600 * 600) R.shake = Math.max(R.shake, 5);
+  }
+}
+
+show('menu');
+requestAnimationFrame(frame);
+
+// PWA: register the worker relative to the page so it works under any base path.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+
+// test hook for automated play-tests
+(window as any).__glow = {
+  get world() { return world; }, get me() { return me; }, get state() { return state; },
+  start: startRun, radiusOf, menu: goMenu,
+};
+void deadAt;

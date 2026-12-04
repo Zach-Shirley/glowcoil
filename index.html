@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0b0410" />
+    <meta name="description" content="Glowcoil: a neon eel arena. Eat glimmers to grow, boost to cut off rivals, and coil the biggest eels in the abyss." />
+    <meta property="og:title" content="Glowcoil" />
+    <meta property="og:description" content="Neon eels, a pitch-black abyss, and one rule: don't hit anyone's tail." />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <title>Glowcoil</title>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <div class="hud" id="hud" hidden>
+      <div class="stats glass">
+        <div class="big"><b id="len">0</b><span>length</span></div>
+        <div class="row"><span id="rank">#1</span><span class="dot">•</span><span id="kills">0 coiled</span></div>
+      </div>
+      <div class="board glass" id="board"></div>
+      <div class="hud-btns">
+        <button class="ibtn glass" id="pause" type="button" aria-label="Pause">❚❚</button>
+        <button class="ibtn glass" id="mute" type="button" aria-label="Music on or off">♪</button>
+      </div>
+      <canvas class="minimap" id="minimap"></canvas>
+      <button class="boost" id="boost" type="button" aria-label="Boost">⚡<span>BOOST</span></button>
+      <div class="stick" id="stick" hidden><div class="knob" id="knob"></div></div>
+      <div class="feed" id="feed"></div>
+    </div>
+
+    <section class="overlay" id="menu">
+      <div class="panel">
+        <h1 class="logo">Glow<span>coil</span></h1>
+        <p class="tag">Neon eels. A pitch-black abyss. Don't touch anyone's tail.</p>
+        <input id="name" class="name" maxlength="16" placeholder="Your eel's name" autocomplete="off" spellcheck="false" />
+        <div class="label">Skin <span id="skin-name"></span></div>
+        <div class="skins" id="skins"></div>
+        <div class="label">Arena</div>
+        <div class="seg" id="modes"></div>
+        <button class="btn primary" id="play" type="button">Dive in</button>
+        <div class="menu-row">
+          <button class="btn small" id="how-btn" type="button">How to play</button>
+          <button class="btn small" id="snd-btn" type="button">Sound: On</button>
+        </div>
+        <p class="best" id="best"></p>
+      </div>
+    </section>
+
+    <section class="overlay" id="how" hidden>
+      <div class="panel">
+        <h2>How to play</h2>
+        <ul class="how">
+          <li><b>Steer</b> with your mouse, or drag a thumb anywhere on a phone. Keys: <kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd>.</li>
+          <li><b>Eat glimmers</b> to grow longer. Bigger glimmers are worth more.</li>
+          <li><b>Boost</b> by holding the mouse button, <kbd>Space</kbd>, <kbd>W</kbd>, or the ⚡ button. It's fast, but it burns your length.</li>
+          <li>If your <b>head touches another eel</b>, you're out. Get in front of rivals so <i>they</i> hit <i>you</i>, then eat the glimmers they drop.</li>
+          <li>Stay inside the glowing red ring.</li>
+          <li><kbd>P</kbd> or <kbd>Esc</kbd> pauses.</li>
+        </ul>
+        <button class="btn primary" id="how-close" type="button">Got it</button>
+      </div>
+    </section>
+
+    <section class="overlay" id="over" hidden>
+      <div class="panel">
+        <p class="over-kicker" id="over-why"></p>
+        <h2 class="over-score"><b id="over-len">0</b><span>peak length</span></h2>
+        <div class="over-stats">
+          <div><b id="over-rank">-</b><span>best rank</span></div>
+          <div><b id="over-kills">0</b><span>coiled</span></div>
+          <div><b id="over-time">0:00</b><span>survived</span></div>
+        </div>
+        <p class="best" id="over-best"></p>
+        <button class="btn primary" id="again" type="button">Dive again</button>
+        <button class="btn" id="to-menu" type="button">Menu</button>
+        <p class="hint">Enter to dive again</p>
+      </div>
+    </section>
+
+    <section class="overlay" id="paused" hidden>
+      <div class="panel">
+        <h2>Paused</h2>
+        <button class="btn primary" id="resume" type="button">Resume</button>
+        <button class="btn" id="quit" type="button">End run</button>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
