@@ -38,6 +38,7 @@ export interface Eel {
   killedBy: string;
   bestMass: number;
   graceUntil: number;          // world time until which body hits are ignored (new players)
+  spin: number; anchor: Pt; anchorT: number;   // bot loiter check: turning a lot without getting anywhere
   pw: Record<PowerType, number>; // world time each power runs until (shield: until used or expired)
 }
 
@@ -56,7 +57,7 @@ export interface Glimmer {
 export interface WorldEvent { type: 'eat' | 'die' | 'kill' | 'boostStart' | 'power'; eel: Eel; other?: Eel; v?: number; power?: PowerType }
 
 // Power-ups: glowing orbs scattered in the arena. Anyone can grab them, bots included.
-export type PowerType = 'magnet' | 'surge' | 'double' | 'shield' | 'frost' | 'feast';
+export type PowerType = 'magnet' | 'surge' | 'double' | 'shield' | 'frost' | 'feast' | 'ghost' | 'swift';
 export const POWERS: Record<PowerType, { label: string; icon: string; secs: number; color: string; blurb: string }> = {
   magnet: { label: 'Magnet', icon: '🧲', secs: 10, color: '#38e8ff', blurb: 'pulls food from far away' },
   surge: { label: 'Surge', icon: '⚡', secs: 6, color: '#ffc93b', blurb: 'free, faster boost' },
@@ -64,6 +65,8 @@ export const POWERS: Record<PowerType, { label: string; icon: string; secs: numb
   shield: { label: 'Shield', icon: '🛡', secs: 20, color: '#e45bff', blurb: 'survive one crash' },
   frost: { label: 'Frost', icon: '❄', secs: 6, color: '#bfe6ff', blurb: 'nearby rivals slow down' },
   feast: { label: 'Feast', icon: '✦', secs: 0, color: '#ff7a59', blurb: 'a ring of food bursts out' },
+  ghost: { label: 'Ghost', icon: '👻', secs: 5, color: '#a0ffe6', blurb: 'slip through other snakes' },
+  swift: { label: 'Swift', icon: '🌀', secs: 10, color: '#5b8cff', blurb: 'razor-sharp turns' },
 };
 export const FROST_RANGE = 700;
 export const POWER_TYPES = Object.keys(POWERS) as PowerType[];
@@ -109,7 +112,7 @@ export function dailyMode(d = new Date()): { mode: Mode; seed: number; key: stri
   const twist = TWISTS[(dayNo + Math.floor(R() * 2)) % TWISTS.length];
   const bots = 18 + Math.floor(R() * 9);
   const lo = 0.3 + R() * 0.2;
-  return { key, seed, mode: { id: 'daily', label: 'Daily', bots, skill: [lo, lo + 0.45], seedMass: 300 + Math.floor(R() * 200), twist, theme: Math.floor(R() * 4) } };
+  return { key, seed, mode: { id: 'daily', label: 'Daily', bots, skill: [lo, lo + 0.45], seedMass: 300 + Math.floor(R() * 200), twist, theme: Math.floor(R() * THEME_COUNT) } };
 }
 export const MODES: Mode[] = [
   { id: 'chill', label: 'Chill', bots: 15, skill: [0.15, 0.5], seedMass: 160 },
@@ -118,6 +121,7 @@ export const MODES: Mode[] = [
 ];
 
 export const SKIN_COUNT = 15;
+export const THEME_COUNT = 6;
 const FOOD_TARGET = 1400;
 
 export class World {
@@ -218,7 +222,7 @@ export class World {
     const e: Eel = {
       id: this.nextId++, name, skin, bot, skill, alive: true, mass: START_MASS, angle: a, want: a, boost: false,
       pts: [], kills: 0, born: this.time, dropAcc: 0, think: 0, target: null, mode: 'roam', huntId: 0,
-      respawnAt: 0, killedBy: '', bestMass: START_MASS, graceUntil: 0, pw: { magnet: 0, surge: 0, double: 0, shield: 0, frost: 0, feast: 0 },
+      respawnAt: 0, killedBy: '', bestMass: START_MASS, graceUntil: 0, spin: 0, anchor: { x: p.x, y: p.y }, anchorT: this.time, pw: { magnet: 0, surge: 0, double: 0, shield: 0, frost: 0, feast: 0, ghost: 0, swift: 0 },
     };
     const n = Math.ceil(lengthOf(START_MASS) / SP);
     for (let i = 0; i < n; i++) e.pts.push({ x: p.x - Math.cos(a) * i * SP, y: p.y - Math.sin(a) * i * SP });
@@ -329,6 +333,7 @@ export class World {
     this.collide();
     this.updateFood(dt);
     for (const p of this.powerups) p.ph += dt * 2;
+    if (this.drops.length && this.tick % 30 === 0) this.drops = this.drops.filter(d => d.until > this.time);
     if (this.powerups.length < powerCountOf(this.mode) && this.rand() < dt / 4 * (powerCountOf(this.mode) / POWER_COUNT)) this.spawnPower();
 
     // respawn bots after a short pause so the arena keeps its crowd
@@ -346,8 +351,10 @@ export class World {
     // turn toward wanted heading
     let d = e.want - e.angle;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    const tr = turnRate(r) * (e.boost ? 0.8 : 1) * dt;
-    e.angle += Math.max(-tr, Math.min(tr, d));
+    const tr = turnRate(r) * (e.boost ? 0.8 : 1) * (this.has(e, 'swift') ? 1.8 : 1) * dt;
+    const turn = Math.max(-tr, Math.min(tr, d));
+    e.angle += turn;
+    if (e.bot) e.spin += Math.abs(turn);
 
     const surge = this.has(e, 'surge');
     const boosting = e.boost && (e.mass > MIN_BOOST_MASS || surge);
@@ -453,12 +460,12 @@ export class World {
 
   private collide() {
     for (const e of this.eels) {
-      if (!e.alive || this.time < e.graceUntil) continue;
+      if (!e.alive || this.time < e.graceUntil || this.time < e.pw.ghost + 0.4) continue;   // a beat after Ghost ends, to get clear
       const h = e.pts[0];
       const r = radiusOf(e.mass);
       let hit: Eel | null = null;
       this.forBodyNear(h.x, h.y, r + 40, (o, _i, p) => {
-        if (o === e || !o.alive || this.time < o.graceUntil) return;   // a spawning ghost is harmless both ways
+        if (o === e || !o.alive || this.time < o.graceUntil || this.has(o, 'ghost')) return;   // ghosts (spawn grace or the power) are harmless both ways
         const or = radiusOf(o.mass);
         const dx = p.x - h.x, dy = p.y - h.y;
         const lim = (r * 0.5 + or * 0.75);
@@ -480,6 +487,8 @@ export class World {
     e.killedBy = by ? by.name : 'the arena wall';
     e.respawnAt = this.time + 1.5 + this.rand() * 2.5;
     if (by) { by.kills++; this.events.push({ type: 'kill', eel: by, other: e }); }
+    // remember where the feast is: bots smell fresh drops from far off
+    if (e.mass > 40) { const mid = e.pts[Math.floor(e.pts.length / 3)]; this.drops.push({ x: mid.x, y: mid.y, v: e.mass * 0.8, until: this.time + 6 }); }
     this.events.push({ type: 'die', eel: e, other: by ?? undefined });
     // scatter glimmers along the body: worth most of the mass
     const total = e.mass * 0.8;
@@ -504,6 +513,7 @@ export class World {
     let worst = 0;
     // sample densely enough that a thin body can't slip between two samples
     const steps = Math.min(12, Math.max(4, Math.ceil(look / (r + 22))));
+    const phasing = this.has(e, 'ghost');   // a ghost only has to mind the wall
     for (let s = 1; s <= steps; s++) {
       const t = (s / steps) * look;
       const x = h.x + Math.cos(a) * t, y = h.y + Math.sin(a) * t;
@@ -511,15 +521,15 @@ export class World {
       const wall = Math.hypot(x, y) - (ARENA_R - r * 2 - 30);
       if (wall > 0) worst = Math.max(worst, 1 - (s - 1) / steps * 0.5);
       let found = false;
-      this.forBodyNear(x, y, r + 60, (o, _i, p) => {
-        if (o === e || !o.alive) return;
+      if (!phasing) this.forBodyNear(x, y, r + 60, (o, _i, p) => {
+        if (o === e || !o.alive || this.time < o.graceUntil || this.has(o, 'ghost')) return;
         const or = radiusOf(o.mass);
         const dx = p.x - x, dy = p.y - y;
         const lim = r + or + 20;
         if (dx * dx + dy * dy < lim * lim) { found = true; return true; }
       });
       // other heads, projected forward to when we'd arrive at this sample
-      if (!found) {
+      if (!found && !phasing) {
         const tArrive = t / spd;
         for (const o of this.nearHeads) {
           const or = radiusOf(o.mass);
@@ -537,6 +547,7 @@ export class World {
     return worst;
   }
   private nearHeads: Eel[] = [];
+  drops: { x: number; y: number; v: number; until: number }[] = [];
 
   private botThink(e: Eel, dt: number) {
     e.think -= dt;
@@ -553,6 +564,17 @@ export class World {
       if (o === e || !o.alive) continue;
       const dx = o.pts[0].x - h.x, dy = o.pts[0].y - h.y, lim = look + 260;
       if (dx * dx + dy * dy < lim * lim) this.nearHeads.push(o);
+    }
+    // circling on the spot (turned a full lap or more, went nowhere)? break out toward open water
+    if (this.time - e.anchorT > 3) {
+      const moved = Math.hypot(h.x - e.anchor.x, h.y - e.anchor.y);
+      if (e.spin > Math.PI * 2 && moved < 220 && e.mode !== 'hunt') {   // coiling round prey is on purpose
+        const a = e.angle + (this.rand() - 0.5) * 1.2, d = 700;
+        let tx = h.x + Math.cos(a) * d, ty = h.y + Math.sin(a) * d;
+        if (Math.hypot(tx, ty) > ARENA_R * 0.8) { tx = h.x * 0.4; ty = h.y * 0.4; }
+        e.target = { x: tx, y: ty }; e.mode = 'roam'; e.think = 1.4;
+      }
+      e.spin = 0; e.anchor = { x: h.x, y: h.y }; e.anchorT = this.time;
     }
     if (e.think <= 0) {
       e.think = 0.18 + (1 - e.skill) * 0.25 + this.rand() * 0.1;
@@ -582,19 +604,29 @@ export class World {
     // also check the target heading directly
     const dPref = this.danger(e, pref, look, r, spd);
     if (-dPref * (5 + e.skill * 6) > bestScore) best = pref;
+    // boxed in? clever bots scan all the way round, shorter range, for any gap at all
+    if (bestScore < -0.6 * (5 + e.skill * 6) && e.skill > 0.3) {
+      let leastD = 2;
+      for (let k = 0; k < 16; k++) {
+        const a = e.angle + (k / 16) * Math.PI * 2;
+        const d = this.danger(e, a, look * 0.6, r, spd) + Math.abs(Math.atan2(Math.sin(a - e.angle), Math.cos(a - e.angle))) * 0.05;
+        if (d < leastD) { leastD = d; best = a; }
+      }
+    }
     e.want = best;
 
     // boost: chasing a hunt target, fleeing danger, or sprinting to a juicy drop
     const ahead = prefDanger;
     let boost = false;
     if (e.mode === 'hunt') {
-      if (dPref > 0.25) { e.mode = 'roam'; e.think = 0; }   // the cut-off isn't safe: give up the chase
+      if (dPref > (this.has(e, 'shield') ? 0.5 : 0.25)) { e.mode = 'roam'; e.think = 0; }   // the cut-off isn't safe: give up the chase
       else if (e.mass > 40) boost = true;
     }
     if (e.mode === 'flee' && e.skill > 0.45 && e.mass > 25) boost = true;
     if (e.mode === 'feed' && e.target && e.mass > 30 && e.skill > 0.5) {
       const dx = e.target.x - h.x, dy = e.target.y - h.y;
-      if (dx * dx + dy * dy < 400 * 400 && (e.target as any).rich) boost = true;
+      const far = (e.target as any).drop ? 750 : 400;
+      if (dx * dx + dy * dy < far * far && (e.target as any).rich) boost = true;
     }
     if (ahead > 0.7 && e.skill < 0.4) boost = false;
     e.boost = boost && e.mass > MIN_BOOST_MASS + 12;
@@ -606,14 +638,14 @@ export class World {
     if (e.skill > 0.35 && e.mass > 60) {
       let prey: Eel | null = null, pd = 1e12;
       for (const o of this.eels) {
-        if (o === e || !o.alive || o.mass > e.mass * 0.8) continue;
+        if (o === e || !o.alive || o.mass > e.mass * (this.has(e, 'shield') ? 1.1 : 0.8) || this.has(o, 'ghost') || this.has(o, 'shield') || this.time < o.graceUntil) continue;
         const dx = o.pts[0].x - h.x, dy = o.pts[0].y - h.y, d = dx * dx + dy * dy;
         const range = 260 + e.skill * 320;
         if (d < range * range && d < pd) { pd = d; prey = o; }
       }
       // humans are fair game but not favoured: same rules as for bots
       const ahead = prey ? Math.cos(Math.atan2(prey.pts[0].y - h.y, prey.pts[0].x - h.x) - e.angle) : -1;
-      if (prey && ahead > 0.1 && this.rand() < 0.2 + e.skill * 0.4) {
+      if (prey && ahead > 0.1 && this.rand() < 0.2 + e.skill * 0.4 + (this.has(e, 'shield') || this.has(e, 'frost') ? 0.3 : 0)) {
         const lead = 90 + radiusOf(prey.mass) * 4 + e.skill * 80;
         e.target = { x: prey.pts[0].x + Math.cos(prey.angle) * lead, y: prey.pts[0].y + Math.sin(prey.angle) * lead };
         // a much bigger, clever snake coils around its prey instead: orbit the prey's head so its body closes the ring
@@ -642,9 +674,36 @@ export class World {
       }
     }
     // 3) feed: best value-per-distance glimmer nearby
+    // 3a) scavenge: a fresh knockout is the richest food in the arena
+    if (e.skill > 0.4) {
+      let drop: { x: number; y: number; v: number } | null = null, ds = 0;
+      const smell = 700 + e.skill * 700;
+      for (const d of this.drops) {
+        if (d.until < this.time) continue;
+        const dist = Math.hypot(d.x - h.x, d.y - h.y);
+        if (dist > smell || dist < 160) continue;   // once there, ordinary feeding takes over
+        // a pile-up is a death trap: skip a drop that's already crowded with other heads
+        let crowd = 0;
+        for (const o of this.eels) if (o !== e && o.alive && (o.pts[0].x - d.x) ** 2 + (o.pts[0].y - d.y) ** 2 < 320 * 320) crowd++;
+        if (crowd >= 2) continue;
+        const s = d.v / (dist + 200);
+        if (s > ds) { ds = s; drop = d; }
+      }
+      if (drop && ds > 0.08 && this.rand() < e.skill) {
+        e.target = { x: drop.x, y: drop.y, rich: true, drop: true } as Pt;
+        e.mode = 'feed';
+        return;
+      }
+    }
     let best: Glimmer | null = null, bestS = 0;
     const range = 300 + e.skill * 260;
+    // food inside our own turning circle can't be reached without looping round it forever: skip it
+    const turnR = BASE_SPEED / (turnRate(r) * (this.has(e, 'swift') ? 1.8 : 1));
+    const px = -Math.sin(e.angle), py = Math.cos(e.angle);
+    const lcx = h.x + px * turnR, lcy = h.y + py * turnR, rcx = h.x - px * turnR, rcy = h.y - py * turnR;
+    const lim2 = (turnR * 0.92) ** 2;
     this.forFoodNear(h.x, h.y, range, g => {
+      if ((g.x - lcx) ** 2 + (g.y - lcy) ** 2 < lim2 || (g.x - rcx) ** 2 + (g.y - rcy) ** 2 < lim2) return;
       const dx = g.x - h.x, dy = g.y - h.y, d = Math.hypot(dx, dy) + 30;
       let dd = Math.atan2(dy, dx) - e.angle; dd = Math.atan2(Math.sin(dd), Math.cos(dd));
       const s = (g.v / d) * (1.2 - Math.abs(dd) / Math.PI * (0.4 + e.skill * 0.5));

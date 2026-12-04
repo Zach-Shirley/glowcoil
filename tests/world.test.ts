@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { World, MODES, dailyMode, ARENA_R, START_MASS, MIN_BOOST_MASS, lengthOf, SP, radiusOf, type Eel } from '../src/world';
+import { World, MODES, dailyMode, ARENA_R, START_MASS, MIN_BOOST_MASS, lengthOf, SP, radiusOf, THEME_COUNT, POWER_TYPES, type Eel } from '../src/world';
+import { THEMES } from '../src/render';
 
 const quiet = () => ({ ...MODES[0], bots: 0 });
 
@@ -194,6 +195,33 @@ describe('world', () => {
     w.powerups = [{ x: a.pts[0].x + 40, y: a.pts[0].y, type: 'feast', ph: 0 }];
     w.step(1 / 60);
     expect(w.food.filter(g => !g.dead && g.big).length).toBeGreaterThanOrEqual(before + 20);
+  });
+
+  it('ghost slips through bodies, and swift turns faster', () => {
+    const w = new World(quiet(), 19);
+    w.food.length = 0; w.powerups.length = 0;
+    const wall = w.spawnBot(); wall.bot = false;
+    w.setMass(wall, 200);
+    wall.pts = wall.pts.map((_, i) => ({ x: 100, y: -400 + i * SP }));
+    const me = w.spawnPlayer('me', 0);
+    me.graceUntil = 0; me.pw.ghost = w.time + 5;
+    placeEel(w, me, 0, 0, 0);
+    for (let i = 0; i < 60; i++) w.step(1 / 60);
+    expect(me.alive).toBe(true);
+    expect(me.pts[0].x).toBeGreaterThan(120);   // went right through
+    const a = w.spawnPlayer('a', 1), b = w.spawnPlayer('b', 2);
+    placeEel(w, a, -1500, 0, 0); placeEel(w, b, -1500, 800, 0);
+    a.graceUntil = b.graceUntil = 0;
+    a.pw.swift = w.time + 5;
+    a.want = b.want = Math.PI / 2;
+    for (let i = 0; i < 10; i++) w.step(1 / 60);
+    expect(a.angle).toBeGreaterThan(b.angle * 1.5);
+  });
+
+  it('has a look for every theme index and eight power-ups', () => {
+    expect(THEMES.length).toBe(THEME_COUNT);
+    expect(POWER_TYPES.length).toBe(8);
+    for (let d = 1; d <= 28; d++) expect(dailyMode(new Date(2027, 1, d)).mode.theme!).toBeLessThan(THEME_COUNT);
   });
 
   it('touching the arena rim is fatal', () => {

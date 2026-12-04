@@ -27,6 +27,8 @@ export const THEMES: Theme[] = [
   { name: 'Nebula', bg: ['#0f0d2e', '#070618', '#020208'], snow: '#9fd4ff', dots: '#2d3a7a', outside: 'rgba(16,10,60,0.6)', rim: '120,140,255', swatch: '#7b6bff' },
   { name: 'Toxic Bog', bg: ['#0b1d12', '#06100a', '#020503'], snow: '#b8ff9a', dots: '#1f5a2c', outside: 'rgba(20,50,8,0.55)', rim: '140,255,80', swatch: '#9dff3a' },
   { name: 'Solar Deep', bg: ['#22120a', '#120905', '#050302'], snow: '#ffd59a', dots: '#6a3a14', outside: 'rgba(70,30,4,0.55)', rim: '255,170,50', swatch: '#ffb020' },
+  { name: 'Glacier', bg: ['#123848', '#08202c', '#020c12'], snow: '#f0fdff', dots: '#2f7088', outside: 'rgba(10,60,90,0.6)', rim: '140,240,255', swatch: '#5fe0ff' },
+  { name: 'Synthwave', bg: ['#30103a', '#180820', '#060208'], snow: '#ffb0ee', dots: '#7a2878', outside: 'rgba(80,6,70,0.6)', rim: '255,90,210', swatch: '#ff4fc8' },
 ];
 export const FOOD_COLORS = ['#ff3b5c', '#38e8ff', '#9dff3a', '#e45bff', '#ffc93b', '#ff7a59', '#4dffc3'];
 
@@ -120,7 +122,9 @@ export class Renderer {
     return { x: this.cam.x + (sx - this.w / 2) / this.cam.z, y: this.cam.y + (sy - this.h / 2) / this.cam.z };
   }
 
+  private now = 0;
   draw(world: World, me: Eel | null, t: number) {
+    this.now = world.time;
     const { ctx, w, h, dpr, cam } = this;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // backdrop: deep trench gradient
@@ -234,6 +238,15 @@ export class Renderer {
       if (world.frozen(e) && Math.random() < 0.25) this.floatTiny(h.x, h.y, '#bfe6ff');
       if (has('surge') && e.boost && Math.random() < 0.7) this.burst(e.pts[Math.min(6, e.pts.length - 1)].x, e.pts[Math.min(6, e.pts.length - 1)].y, '#ffc93b', 1, 60, 3);
       if (has('double') && Math.random() < 0.15) this.floatTiny(h.x, h.y, '#9dff3a');
+      if (has('ghost')) {
+        ctx.save(); ctx.setLineDash([5 / cam.z, 7 / cam.z]); ctx.lineDashOffset = t * 50;
+        ctx.strokeStyle = 'rgba(160,255,230,0.7)'; ctx.lineWidth = 2.5 / cam.z;
+        ctx.beginPath(); ctx.arc(h.x, h.y, rr * 2.3, 0, 6.29); ctx.stroke(); ctx.restore();
+      }
+      if (has('swift') && Math.random() < 0.35) {
+        const tp = e.pts[Math.min(10, e.pts.length - 1)];
+        this.burst(tp.x, tp.y, '#5b8cff', 1, 40, 2.5);
+      }
     }
 
     // particles
@@ -305,7 +318,7 @@ export class Renderer {
     ctx.globalCompositeOperation = 'source-over';
     // body: tail to head, banded stripes, tapering tail
     const n = pts.length;
-    const ghost = isMe && this.graceLeft > 0;
+    const ghost = (isMe && this.graceLeft > 0) || e.pw.ghost > this.now;
     if (ghost) ctx.globalAlpha = 0.45 + 0.25 * Math.sin(t * 14);
     for (let i = n - 1; i >= 0; i -= step) {
       const p = pts[i];

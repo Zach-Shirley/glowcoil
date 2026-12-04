@@ -1,6 +1,6 @@
 # Snake Arena.io
 
-**Status: v1.0 (December 2026).** Single-player against bots. Playable on desktop and phones, installable, and plays offline.
+**Status: v1.1 (December 2026).** Single-player against bots. Playable on desktop and phones, installable, and plays offline.
 
 A neon snake arena. Eat the glowing dots to grow, boost to get in front of rivals, and don't let your head touch anyone else's body. Knock a snake out and it bursts into glow you can eat. Fight your way to the top of the leaderboard against 15 to 30 bots.
 
@@ -22,9 +22,11 @@ A neon snake arena. Eat the glowing dots to grow, boost to get in front of rival
   - 🛡 Shield (20 s) absorbs one crash and gives a second of ghosting to slip free.
   - ❄ Frost (6 s) slows every rival within 700 px to 55% speed.
   - ✦ Feast (instant) bursts a ring of rich food around you.
+  - 👻 Ghost (5 s) lets you slip straight through other snakes, with a moment's grace when it ends.
+  - 🌀 Swift (10 s) makes your turns 80% sharper.
 - **★ Daily challenge:** one seeded arena per day, identical for everyone and on every attempt. It has its own bot count, difficulty, arena look and a twist (Power Storm, Feast Day, Turbo Day or Classic). Your best for the day is saved.
-- **Arena looks:** Crimson Abyss, Nebula, Toxic Bog, Solar Deep.
-- **Records:** your top 10 runs on this device, with name, length, KOs, mode and date.
+- **Arena looks:** Crimson Abyss, Nebula, Toxic Bog, Solar Deep, Glacier, Synthwave.
+- **Records:** your best length in each arena, your top 10 runs on this device (name, length, KOs, mode, date), and your last 7 daily scores.
 - 15 skins.
 - P or Esc pauses. M mutes the music. Enter dives again after a run.
 - **Arenas:** Chill (15 bots, gentler), Normal (22), Frenzy (30 smarter, hungrier bots).
@@ -47,20 +49,21 @@ On Git Bash for Windows, set `MSYS_NO_PATHCONV=1` before passing `BASE_PATH`.
 Vite and TypeScript, drawn on a 2D canvas, with no runtime dependencies.
 
 - `src/world.ts` is the simulation, apart from drawing. A snake is a head plus body points laid at fixed spacing; length and width come from mass. Boosting doubles speed and burns mass, which drops as food. A spatial grid handles collisions and food lookups. Hitting a body knocks you out and scatters about 80% of your mass as food.
-- **Bots** pick a target every 0.2–0.5 s: food worth the trip, a smaller snake to cut off, or an escape from a big snake bearing down on them. Each tick they score a fan of headings for danger. The check samples densely enough that a thin body can't slip between samples, and it projects other snakes' heads forward. Skill varies per bot and per arena. A hunt is called off when the cut-off stops being safe. Big, clever bots coil around much smaller snakes instead of chasing them. Power-ups count as worth a detour.
+- **Bots** pick a target every 0.2–0.5 s: food worth the trip, a smaller snake to cut off, or an escape from a big snake bearing down on them. Each tick they score a fan of headings for danger. The check samples densely enough that a thin body can't slip between samples, and it projects other snakes' heads forward. Skill varies per bot and per arena. A hunt is called off when the cut-off stops being safe. Big, clever bots coil around much smaller snakes instead of chasing them. Power-ups count as worth a detour. Skilled bots smell fresh knockouts from far off and race to the drop, skip food inside their own turning circle (so they don't loop round it), scan all the way round for a gap when boxed in, play braver with a Shield or Frost, and never chase a snake they can't hurt. A Ghost bot only minds the wall.
 - `src/render.ts` draws with pre-rendered glow and body sprites, with culling, zoom-out as you grow, and a minimap.
 - `src/audio.ts` synthesises all music and sound with Web Audio: an original minor-key groove with a pad, arpeggio and pulse that brightens while you boost, plus eat chimes that climb as you chain them.
 - `build/pwa-plugin.ts` writes a service worker that precaches the build relative to its own scope, so the same build works at `/`, `/glowcoil/` or `/play/glowcoil/`.
 
 ## Verification
 
-- `npm test` (17 tests) covers:
+- `npm test` (19 tests) covers:
   - bot counts per arena, and spawns inside the arena
   - movement and length tracking mass, eating and growth
   - boost speed and cost, boost from the first second, no boost when nearly empty, and the spawn grace
   - head-on-body knockouts with kill credit and dropped food, and the arena wall
   - a 40-second Normal arena that stays populated without mass bot crashes
-  - each power-up's effect (including Frost range and the Feast ring), orb pickup and restocking
+  - each power-up's effect (including Frost range, the Feast ring, Ghost pass-through and Swift turning), orb pickup and restocking
+  - a look for every arena theme, including every daily
   - the daily seed being stable within a day and different between days
   - a Frenzy tick budget
 - Headless Chromium (Playwright, `scripts/shot.mjs`) at 1280×760 and 375×740 (touch) covers the menu, a run, a big snake, a knockout, the end screen with Enter to restart, no sideways scroll, and an offline reload. No console errors.

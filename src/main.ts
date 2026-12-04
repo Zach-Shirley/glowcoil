@@ -132,6 +132,10 @@ function endRun() {
   const best = store.get<number>('best', 0);
   const isBest = len > best;
   if (isBest) store.set('best', len);
+  // per-arena bests
+  const bests = store.get<Record<string, number>>('bests', {});
+  const arenaBest = bests[mode.id] ?? 0;
+  if (len > arenaBest) { bests[mode.id] = len; store.set('bests', bests); }
   // local records: top 10 runs on this device
   const runs = store.get<RunRecord[]>('runs', []);
   runs.push({ name: me.name, len, kos: me.kills, mode: mode.id === 'daily' ? `Daily ${daily.key.slice(5)}` : mode.label, date: Date.now() });
@@ -151,7 +155,8 @@ function endRun() {
   $('over-kills').textContent = String(me.kills);
   const secs = Math.floor(world.time - me.born);
   $('over-time').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  $('over-best').textContent = (isBest ? '★ New best length!' : `Best: ${Math.max(best, len).toLocaleString()}`) + dailyNote;
+  const arenaName = mode.id === 'daily' ? 'Daily' : mode.label;
+  $('over-best').textContent = (isBest ? '★ New best length!' : len > arenaBest && arenaBest ? `★ New ${arenaName} best!` : `${arenaName} best: ${Math.max(arenaBest, len).toLocaleString()}`) + (mode.id === 'daily' ? dailyNote : '');
   paintModes();
   paintBest();
   setTimeout(() => { if (state === 'dead') show('over'); }, 1100);
@@ -168,6 +173,14 @@ function paintRecords() {
   $('rec-list').innerHTML = runs.length
     ? runs.map((r, i) => `<li><span class="n">${i + 1}</span><span class="nm">${esc(r.name)}<small>${esc(r.mode)} · ${new Date(r.date).toLocaleDateString()}</small></span><span class="k">${r.kos} KO</span><b>${r.len.toLocaleString()}</b></li>`).join('')
     : '<li class="empty">No runs yet. Dive in!</li>';
+  const bests = store.get<Record<string, number>>('bests', {});
+  $('rec-bests').innerHTML = MODES.map(m => `<div><small>${m.label}</small><b>${bests[m.id] ? bests[m.id].toLocaleString() : '–'}</b></div>`).join('')
+    + `<div><small>Daily</small><b>${bests.daily ? bests.daily.toLocaleString() : '–'}</b></div>`;
+  const dm = store.get<Record<string, number>>('daily', {});
+  const days = Object.keys(dm).sort().reverse().slice(0, 7);
+  $('rec-daily').innerHTML = days.length
+    ? days.map(k => `<li><span class="nm">${k === daily.key ? 'Today' : new Date(k + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}<small>${k === daily.key ? daily.mode.twist!.name : k}</small></span><b>${dm[k].toLocaleString()}</b></li>`).join('')
+    : '<li class="empty">Play the ★ Daily to start your history.</li>';
 }
 $('snd-btn').onclick = () => { initAudio(); soundOn = !soundOn; store.set('sound', soundOn); paintSound(); sfx.click(); };
 $('mute').onclick = () => {

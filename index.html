@@ -62,7 +62,7 @@
           <li><b>Eat the glowing dots</b> to grow longer. Bigger ones are worth more.</li>
           <li><b>Boost</b> by holding the mouse button, <kbd>Space</kbd>, <kbd>W</kbd>, or the ⚡ button. It's fast, but it burns your length.</li>
           <li>If your <b>head touches another snake</b>, you're out. Get in front of rivals so <i>they</i> hit <i>you</i>, then eat the glow they drop.</li>
-          <li><b>Power-ups</b> glow in rings around the arena: 🧲 Magnet pulls food from far away, ⚡ Surge gives free, faster boost, ✖2 Double makes food worth twice as much, 🛡 Shield saves you from one crash, ❄ Frost slows rivals near you, ✦ Feast bursts out a ring of food. Bots grab them too!</li>
+          <li><b>Power-ups</b> glow in rings around the arena: 🧲 Magnet pulls food from far away, ⚡ Surge gives free, faster boost, ✖2 Double makes food worth twice as much, 🛡 Shield saves you from one crash, ❄ Frost slows rivals near you, ✦ Feast bursts out a ring of food, 👻 Ghost lets you slip through snakes for 5 seconds, 🌀 Swift gives razor-sharp turns. Bots grab them too!</li>
           <li><b>★ Daily</b>: one arena a day, the same for everyone, with a twist. Beat your best today.</li>
           <li>Stay inside the glowing ring.</li>
           <li>You flicker for 3 seconds after you dive in: you can pass through other snakes while you find your feet.</li>
@@ -75,7 +75,11 @@
     <section class="overlay" id="records" hidden>
       <div class="panel">
         <h2>Your records</h2>
+        <div class="rec-bests" id="rec-bests"></div>
+        <h3 class="rec-h">Top runs</h3>
         <ol class="records" id="rec-list"></ol>
+        <h3 class="rec-h">★ Daily history</h3>
+        <ol class="records daily-hist" id="rec-daily"></ol>
         <button class="btn primary" id="rec-close" type="button">Back</button>
       </div>
     </section>
