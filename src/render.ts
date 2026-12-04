@@ -313,6 +313,17 @@ export class Renderer {
       ctx.beginPath(); ctx.arc(cx + Math.cos(lookA) * r * 0.13, cy + Math.sin(lookA) * r * 0.13, r * 0.19, 0, 6.29); ctx.fill();
     }
     if (isMe) {
+      if (this.graceLeft > 0) {
+        // spawn grace: a dashed shield ring and a countdown, so it's obvious you're safe for now
+        ctx.save();
+        ctx.setLineDash([8 / this.cam.z, 8 / this.cam.z]); ctx.lineDashOffset = -t * 60;
+        ctx.strokeStyle = 'rgba(160,255,230,0.85)'; ctx.lineWidth = 3 / this.cam.z;
+        ctx.beginPath(); ctx.arc(hd.x, hd.y, r * 2.4, 0, 6.29); ctx.stroke();
+        ctx.restore();
+        ctx.font = `800 ${Math.round(15 / this.cam.z)}px system-ui, sans-serif`;
+        ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(160,255,230,0.95)';
+        ctx.fillText(`SAFE ${Math.ceil(this.graceLeft)}`, hd.x, hd.y - r - 30 / this.cam.z);
+      }
       // subtle ring marks you
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.lineWidth = 2 / this.cam.z;

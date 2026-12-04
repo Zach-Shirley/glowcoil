@@ -195,7 +195,7 @@ window.addEventListener('keydown', e => {
   if (state === 'play') {
     if (k === 'arrowleft' || k === 'a') { input.keys.add('l'); input.mouseActive = false; }
     if (k === 'arrowright' || k === 'd') { input.keys.add('r'); input.mouseActive = false; }
-    if (k === ' ' || k === 'w' || k === 'arrowup' || k === 'shift') { input.keys.add('boost'); input.boost = true; e.preventDefault(); }
+    if (k === ' ' || k === 'w' || k === 'arrowup' || k === 'shift') { if (!e.repeat) { clearTimeout(boostTimer); boostDownAt = performance.now(); } input.keys.add('boost'); input.boost = true; e.preventDefault(); }
     if (k === 'p' || k === 'escape') togglePause();
   } else if (state === 'paused') {
     if (k === 'p' || k === 'escape') togglePause();
@@ -212,7 +212,12 @@ window.addEventListener('keyup', e => {
   const k = e.key.toLowerCase();
   if (k === 'arrowleft' || k === 'a') input.keys.delete('l');
   if (k === 'arrowright' || k === 'd') input.keys.delete('r');
-  if (k === ' ' || k === 'w' || k === 'arrowup' || k === 'shift') { input.keys.delete('boost'); input.boost = false; }
+  if (k === ' ' || k === 'w' || k === 'arrowup' || k === 'shift') {
+    input.keys.delete('boost');
+    // same as the touch button: a quick tap still gives a short burst
+    const left = 300 - (performance.now() - boostDownAt);
+    if (left > 0) boostTimer = window.setTimeout(() => { if (!input.keys.has('boost')) input.boost = false; }, left); else input.boost = false;
+  }
 });
 window.addEventListener('blur', () => { input.keys.clear(); input.boost = false; });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
@@ -333,8 +338,9 @@ function handleEvent(ev: (typeof world.events)[number]) {
     const P = POWERS[ev.power!], h = ev.eel.pts[0];
     R.burst(h.x, h.y, P.color, ev.v === -1 ? 30 : 18, ev.v === -1 ? 260 : 160, 4);
     if (ev.eel === me) {
-      if (ev.v === -1) { sfx.pop(); toast('🛡 Shield saved you!'); R.shake = 10; R.floatText(h.x, h.y - 40, 'SAVED!', P.color); }
-      else { sfx.power(); toast(`${P.icon} ${P.label}: ${P.blurb}`); R.floatText(h.x, h.y - 40, P.label.toUpperCase(), P.color); }
+      if (ev.v === -1) { sfx.pop(); toast('🛡 Shield saved you!'); R.shake = 10; R.floatText(h.x, h.y - 80, 'SAVED!', P.color); }
+      else { sfx.power(); toast(`${P.icon} ${P.label}: ${P.blurb}`); R.floatText(h.x, h.y - 80, P.label.toUpperCase(), P.color); }
+      hudTimer = 0;
     }
   }
   if (!me) return;

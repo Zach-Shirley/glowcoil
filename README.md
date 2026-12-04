@@ -14,7 +14,7 @@ A neon snake arena. Eat the glowing dots to grow, boost to get in front of rival
 - **Boost:** hold the mouse button, Space, W or ↑, or the ⚡ button on touch. It's fast, but it burns length and leaves a trail of glow behind you.
 - If your **head** touches another snake's body, you're out. Cut in front of rivals so *they* hit *you*.
 - Stay inside the glowing red ring.
-- For your first 3 seconds you flicker and can pass through other snakes. Boost works from the start, and a tap on ⚡ gives a short burst.
+- For your first 3 seconds a dashed ring and a SAFE countdown show you can pass through other snakes. Boost works from the start, and a tap on ⚡ gives a short burst.
 - **Power-ups** sit in spinning rings around the arena, and bots grab them too:
   - 🧲 Magnet (10 s) pulls food from about three times as far.
   - ⚡ Surge (6 s) makes boost free and 20% faster.

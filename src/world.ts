@@ -355,7 +355,7 @@ export class World {
       if (dx * dx + dy * dy < reach * reach) { g.eatenBy = e.id; g.t = 0; }
     });
     for (let i = this.powerups.length - 1; i >= 0; i--) {
-      const p = this.powerups[i], dx = p.x - h.x, dy = p.y - h.y, lim = r + 26;
+      const p = this.powerups[i], dx = p.x - h.x, dy = p.y - h.y, lim = r + 36;   // matches the drawn orb ring
       if (dx * dx + dy * dy < lim * lim) {
         e.pw[p.type] = this.time + POWERS[p.type].secs;
         this.powerups.splice(i, 1);
