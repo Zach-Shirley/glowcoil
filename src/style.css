@@ -176,3 +176,11 @@ kbd { display: inline-block; padding: 1px 7px; border-radius: 6px; background: r
   .timer.hurry { animation: none; }
   .timer:not([hidden]) + .powers { top: calc(max(12px, env(safe-area-inset-top)) + 112px); }
 }
+
+.skins button.locked { position: relative; box-shadow: none; }
+.skins button.locked::after { content: '🔒'; position: absolute; inset: -1px; border-radius: 50%; background: rgba(8,2,12,.62); display: grid; place-items: center; font-size: 13px; }
+.missions li .msw { width: 22px; height: 22px; border-radius: 50%; flex: none; filter: grayscale(.7) brightness(.55); }
+.missions li.got .msw { filter: none; box-shadow: 0 0 10px rgba(255,255,255,.35); }
+.missions li b { font-size: 15px; }
+.missions li.got b { color: #7dffb0; }
+#skin-name { text-transform: none; letter-spacing: 0; }

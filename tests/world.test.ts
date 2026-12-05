@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { World, MODES, dailyMode, ARENA_R, START_MASS, MIN_BOOST_MASS, lengthOf, SP, radiusOf, THEME_COUNT, POWER_TYPES, type Eel } from '../src/world';
-import { THEMES } from '../src/render';
+import { World, MODES, dailyMode, ARENA_R, START_MASS, MIN_BOOST_MASS, lengthOf, SP, radiusOf, THEME_COUNT, POWER_TYPES, SKIN_COUNT, type Eel } from '../src/world';
+import { THEMES, SKINS, BASE_SKINS } from '../src/render';
 
 const quiet = () => ({ ...MODES[0], bots: 0 });
 
@@ -231,8 +231,14 @@ describe('world', () => {
     expect(me.mass - before).toBeCloseTo(1.4, 5);
   });
 
-  it('has a look for every theme index and eight power-ups', () => {
+  it('has a look for every theme index, eight power-ups, and earned pattern skins', () => {
     expect(THEMES.length).toBe(THEME_COUNT);
+    // bots wear only the base skins; the six pattern skins are earned through missions
+    expect(BASE_SKINS).toBe(SKIN_COUNT);
+    expect(SKINS.length).toBe(SKIN_COUNT + 6);
+    for (const s of SKINS.slice(BASE_SKINS)) expect(s.bands!.length).toBeGreaterThan(1);
+    const w = new World(MODES[2], 5);
+    expect(w.eels.every(e => e.skin < SKIN_COUNT)).toBe(true);
     expect(POWER_TYPES.length).toBe(8);
     for (let d = 1; d <= 28; d++) expect(dailyMode(new Date(2027, 1, d)).mode.theme!).toBeLessThan(THEME_COUNT);
   });

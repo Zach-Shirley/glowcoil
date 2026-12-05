@@ -1,6 +1,6 @@
 import './style.css';
 import { World, MODES, dailyMode, MIN_BOOST_MASS, POWERS, POWER_TYPES, radiusOf, scoreOf, type Eel, type Mode } from './world';
-import { Renderer, SKINS, THEMES } from './render';
+import { Renderer, SKINS, THEMES, BASE_SKINS } from './render';
 import { initAudio, sfx, setMusic, setSfx, setIntensity } from './audio';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -31,6 +31,32 @@ if (isTouch) document.body.classList.add('touch');
 // ---------- menu ----------
 const nameInput = $<HTMLInputElement>('name');
 nameInput.value = store.get('name', '');
+// ---------- missions: each one unlocks a pattern skin ----------
+interface RunStats { len: number; kos: number; powers: number; rank1: boolean; blitzTop3: boolean; daily: boolean }
+const MISSIONS: { skin: number; text: string; done: (r: RunStats) => boolean; progress?: (best: RunStats) => string }[] = [
+  { skin: BASE_SKINS, text: 'Reach 1,000 length in one run', done: r => r.len >= 1000 },
+  { skin: BASE_SKINS + 1, text: 'Knock out 3 snakes in one run', done: r => r.kos >= 3 },
+  { skin: BASE_SKINS + 2, text: 'Grab 5 power-ups in one run', done: r => r.powers >= 5 },
+  { skin: BASE_SKINS + 3, text: 'Finish top 3 in a ⏱ Blitz', done: r => r.blitzTop3 },
+  { skin: BASE_SKINS + 4, text: 'Finish a ★ Daily run', done: r => r.daily },
+  { skin: BASE_SKINS + 5, text: 'Reach #1 on the leaderboard', done: r => r.rank1 },
+];
+const unlocked = new Set(store.get<number[]>('unlocks', []));
+const isLocked = (i: number) => i >= BASE_SKINS && !unlocked.has(i);
+let runPowers = 0;
+function checkMissions(r: RunStats) {
+  for (const m of MISSIONS) {
+    if (unlocked.has(m.skin) || !m.done(r)) continue;
+    unlocked.add(m.skin);
+    store.set('unlocks', [...unlocked]);
+    sfx.unlock();
+    toast(`🔓 New skin unlocked: ${SKINS[m.skin].name}!`);
+    if (me && me.alive) R.floatText(me.pts[0].x, me.pts[0].y - 110, `🔓 ${SKINS[m.skin].name.toUpperCase()}`, SKINS[m.skin].glow);
+    paintSkins();
+  }
+}
+const liveStats = (): RunStats => ({ len: me ? scoreOf(me) : 0, kos: me?.kills ?? 0, powers: runPowers, rank1: peakRank === 1, blitzTop3: false, daily: false });
+
 const skinsEl = $('skins');
 SKINS.forEach((s, i) => {
   const b = document.createElement('button');
@@ -39,11 +65,16 @@ SKINS.forEach((s, i) => {
   b.setAttribute('aria-label', `${s.name} skin`);
   b.style.background = `radial-gradient(circle at 38% 34%, #fff 0 6%, ${s.a} 20%, ${s.b} 78%)`;
   b.style.color = s.glow;
-  b.onclick = () => { skin = i; store.set('skin', i); sfx.click(); paintSkins(); };
+  b.onclick = () => {
+    if (isLocked(i)) { sfx.click(); $('skin-name').textContent = `🔒 ${s.name}: ${MISSIONS.find(m => m.skin === i)!.text}`; return; }
+    skin = i; store.set('skin', i); sfx.click(); paintSkins();
+  };
+  if (s.bands) b.style.background = `conic-gradient(from 30deg, ${s.bands.map(([a]) => a).join(', ')}, ${s.bands[0][0]})`;
   skinsEl.appendChild(b);
 });
+if (isLocked(skin)) skin = 0;
 function paintSkins() {
-  [...skinsEl.children].forEach((c, i) => c.classList.toggle('sel', i === skin));
+  [...skinsEl.children].forEach((c, i) => { c.classList.toggle('sel', i === skin); c.classList.toggle('locked', isLocked(i)); });
   $('skin-name').textContent = SKINS[skin].name;
 }
 paintSkins();
@@ -117,7 +148,7 @@ function startRun() {
   R.theme = themeFor();
   me = world.spawnPlayer(name, skin);
   R.snap(me);
-  peakRank = 99; runStart = world.time; lastTick = -1; finalRank = 0;
+  peakRank = 99; runPowers = 0; streak = 0; milestone = 0; crowned = false; runStart = world.time; lastTick = -1; finalRank = 0;
   $('timer').hidden = !mode.timed;
   input.boost = false; input.keyTurn = 0;
   state = 'play';
@@ -165,6 +196,7 @@ function endRun() {
   $('over-time').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   const arenaName = mode.id === 'daily' ? 'Daily' : mode.label;
   $('over-best').textContent = (isBest ? '★ New best length!' : len > arenaBest && arenaBest ? `★ New ${arenaName} best!` : `${arenaName} best: ${Math.max(arenaBest, len).toLocaleString()}`) + (mode.id === 'daily' ? dailyNote : '');
+  checkMissions({ len, kos: me.kills, powers: runPowers, rank1: peakRank === 1 || (timeUp && finalRank === 1), blitzTop3: timeUp && finalRank <= 3, daily: mode.id === 'daily' });
   paintModes();
   paintBest();
   setTimeout(() => { if (state === 'dead') show('over'); }, 1100);
@@ -175,7 +207,15 @@ $('how-btn').onclick = () => { initAudio(); sfx.click(); show('how'); };
 $('how-close').onclick = () => { sfx.click(); show('menu'); };
 $('rec-btn').onclick = () => { initAudio(); sfx.click(); paintRecords(); show('records'); };
 $('rec-close').onclick = () => { sfx.click(); show('menu'); };
+function paintMissions() {
+  $('rec-missions').innerHTML = MISSIONS.map(m => {
+    const s = SKINS[m.skin], got = unlocked.has(m.skin);
+    const sw = `conic-gradient(${s.bands!.map(([a]) => a).join(', ')}, ${s.bands![0][0]})`;
+    return `<li class="${got ? 'got' : ''}"><i class="msw" style="background:${sw}"></i><span class="nm">${m.text}<small>${got ? `${s.name} skin unlocked` : `Unlocks the ${s.name} skin`}</small></span><b>${got ? '✓' : '🔒'}</b></li>`;
+  }).join('');
+}
 function paintRecords() {
+  paintMissions();
   const runs = store.get<RunRecord[]>('runs', []);
   const esc = (t: string) => t.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
   $('rec-list').innerHTML = runs.length
@@ -344,6 +384,8 @@ function blitzClock() {
   }
 }
 
+let streak = 0, streakAt = -99, milestone = 0, crowned = false;
+
 // ---------- HUD ----------
 const boardEl = $('board');
 let hudTimer = 0;
@@ -351,6 +393,16 @@ function paintHud() {
   const lb = world.leaderboard();
   const rank = me && me.alive ? lb.indexOf(me) + 1 : 0;
   if (rank) peakRank = Math.min(peakRank, rank);
+  if (me && me.alive && state === 'play') {
+    // every 1,000 length is a little celebration
+    const ms = Math.floor(scoreOf(me) / 1000);
+    if (ms > milestone) {
+      if (milestone > 0 || ms > 0) { sfx.milestone(); R.floatText(me.pts[0].x, me.pts[0].y - 70, `${(ms * 1000).toLocaleString()}!`, '#9dfcff'); R.burst(me.pts[0].x, me.pts[0].y, '#9dfcff', 20, 200, 4); }
+      milestone = ms;
+    }
+    if (rank === 1 && peakRank === 1 && !crowned) { crowned = true; toast('👑 You are #1! Hold the crown'); sfx.milestone(); }
+    checkMissions(liveStats());
+  }
   if (me) {
     $('len').textContent = scoreOf(me).toLocaleString();
     $('rank').textContent = rank ? `#${rank} of ${lb.length}` : '-';
@@ -441,7 +493,7 @@ function handleEvent(ev: (typeof world.events)[number]) {
     R.burst(h.x, h.y, P.color, ev.v === -1 ? 30 : 18, ev.v === -1 ? 260 : 160, 4);
     if (ev.eel === me) {
       if (ev.v === -1) { sfx.pop(); toast('🛡 Shield saved you!'); R.shake = 10; R.floatText(h.x, h.y - 80, 'SAVED!', P.color); }
-      else { sfx.power(); toast(`${P.icon} ${P.label}: ${P.blurb}`); R.floatText(h.x, h.y - 80, P.label.toUpperCase(), P.color); }
+      else { sfx.power(); runPowers++; toast(`${P.icon} ${P.label}: ${P.blurb}`); R.floatText(h.x, h.y - 80, P.label.toUpperCase(), P.color); }
       hudTimer = 0;
     }
   }
@@ -450,6 +502,15 @@ function handleEvent(ev: (typeof world.events)[number]) {
   if (ev.type === 'kill' && ev.eel === me && ev.other) {
     sfx.kill(); toast(`You knocked out ${ev.other.name}!`); R.shake = 6;
     R.floatText(me.pts[0].x, me.pts[0].y - 50, '+KO', '#ff6a7d');
+    // knockouts close together build a streak
+    streak = world.time - streakAt < 6 ? streak + 1 : 1;
+    streakAt = world.time;
+    if (streak >= 2) {
+      const word = streak === 2 ? 'DOUBLE KO!' : streak === 3 ? 'TRIPLE KO!' : 'RAMPAGE!';
+      setTimeout(() => { if (me && me.alive) R.floatText(me.pts[0].x, me.pts[0].y - 95, word, '#ffd34a'); }, 250);
+      sfx.streak(streak); R.shake = 10;
+      R.burst(me.pts[0].x, me.pts[0].y, '#ffd34a', 26, 240, 5);
+    }
   }
   if (ev.type === 'die' && ev.eel === me) {
     sfx.die(); R.shake = 18; endRun();

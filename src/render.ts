@@ -3,7 +3,7 @@ import { ARENA_R, MIN_BOOST_MASS, POWERS, radiusOf, type World, type Eel, type P
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: string; text?: string }
 
-export interface Skin { name: string; a: string; b: string; glow: string }
+export interface Skin { name: string; a: string; b: string; glow: string; bands?: [string, string][] }
 export const SKINS: Skin[] = [
   { name: 'Ember', a: '#ff3b4e', b: '#8a0f2a', glow: '#ff2a48' },
   { name: 'Voltage', a: '#38e8ff', b: '#0b4f8a', glow: '#2fd6ff' },
@@ -20,7 +20,15 @@ export const SKINS: Skin[] = [
   { name: 'Lagoon', a: '#3bffea', b: '#1b2f8a', glow: '#2ad8ff' },
   { name: 'Bubblegum', a: '#ffb3e6', b: '#a02a8a', glow: '#ff8ad8' },
   { name: 'Midnight', a: '#5a7bff', b: '#0a0a26', glow: '#4a6aff' },
+  // unlockable pattern skins (earned through missions; bots never wear them)
+  { name: 'Gold', a: '#ffe27a', b: '#a86a00', glow: '#ffc83a', bands: [['#fff3b0', '#c48a10'], ['#ffd34a', '#8a5600'], ['#ffe68a', '#a87010']] },
+  { name: 'Candy', a: '#ff3b5c', b: '#8a0f2a', glow: '#ff5a7a', bands: [['#ff4a66', '#8a0f2a'], ['#ffffff', '#c9b0c8']] },
+  { name: 'Rainbow', a: '#ff4a5e', b: '#7a1030', glow: '#ff8ad8', bands: [['#ff4a5e', '#7a1030'], ['#ff9a2a', '#7a3a06'], ['#ffe24a', '#8a6a06'], ['#5aff6a', '#106a20'], ['#3ad8ff', '#0b4f8a'], ['#9a6aff', '#3a1a80']] },
+  { name: 'Aurora', a: '#4dffc3', b: '#0b6b5a', glow: '#38e8ff', bands: [['#4dffc3', '#0b6b5a'], ['#38e8ff', '#0b4f8a'], ['#b46bff', '#3a1470'], ['#38e8ff', '#0b4f8a']] },
+  { name: 'Galaxy', a: '#9a8aff', b: '#2a1f6a', glow: '#8a7aff', bands: [['#9a8aff', '#2a1f6a'], ['#4a3aa0', '#140c40'], ['#ff8ad8', '#5a1450'], ['#4a3aa0', '#140c40']] },
+  { name: 'Tiger', a: '#ff9a1f', b: '#8a3a06', glow: '#ff8a10', bands: [['#ffa52a', '#8a3a06'], ['#ffa52a', '#8a3a06'], ['#3a2414', '#120a06']] },
 ];
+export const BASE_SKINS = 15;
 export interface Theme { name: string; bg: [string, string, string]; snow: string; dots: string; outside: string; rim: string; swatch: string }
 export const THEMES: Theme[] = [
   { name: 'Crimson Abyss', bg: ['#1a0b1f', '#0d0612', '#040207'], snow: '#c9a8ff', dots: '#5a2a6a', outside: 'rgba(70,6,18,0.55)', rim: '255,60,90', swatch: '#ff3b4e' },
@@ -68,7 +76,8 @@ export class Renderer {
   w = 0; h = 0; dpr = 1;
   cam = { x: 0, y: 0, z: 1 };
   private glows: HTMLCanvasElement[];
-  private balls: HTMLCanvasElement[][];
+  private balls: HTMLCanvasElement[][];   // sprites cycled band by band along the body
+  private heads: HTMLCanvasElement[];
   private foods: HTMLCanvasElement[];
   private snow: { x: number; y: number; z: number; s: number }[] = [];
   shake = 0;
@@ -98,7 +107,12 @@ export class Renderer {
   constructor(public canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
     this.glows = SKINS.map(s => glowSprite(s.glow));
-    this.balls = SKINS.map(s => { const sh = shadeOf(s); return [ballSprite(s.a, sh, s.glow), ballSprite(mix(sh, s.a, 0.25), mix(sh, '#0a0412', 0.45), s.glow)]; });
+    this.balls = SKINS.map(s => {
+      if (s.bands) return s.bands.map(([a, b]) => ballSprite(a, b, s.glow));
+      const sh = shadeOf(s), A = ballSprite(s.a, sh, s.glow), B = ballSprite(mix(sh, s.a, 0.25), mix(sh, '#0a0412', 0.45), s.glow);
+      return [B, A, A, A];
+    });
+    this.heads = this.balls.map((l, i) => SKINS[i].bands ? l[0] : l[1]);
     this.foods = FOOD_COLORS.map(foodSprite);
     for (let i = 0; i < 90; i++) this.snow.push({ x: Math.random(), y: Math.random(), z: 0.2 + Math.random() * 0.6, s: 0.6 + Math.random() * 1.8 });
     this.resize();
@@ -247,6 +261,7 @@ export class Renderer {
       if (world.frozen(e) && Math.random() < 0.25) this.floatTiny(h.x, h.y, '#bfe6ff');
       if (has('surge') && e.boost && Math.random() < 0.7) this.burst(e.pts[Math.min(6, e.pts.length - 1)].x, e.pts[Math.min(6, e.pts.length - 1)].y, '#ffc93b', 1, 60, 3);
       if (has('double') && Math.random() < 0.15) this.floatTiny(h.x, h.y, '#9dff3a');
+      if (e.skin === BASE_SKINS && Math.random() < 0.12) { const q = e.pts[Math.floor(Math.random() * e.pts.length)]; this.floatTiny(q.x, q.y, '#fff3b0'); }
       if (has('ghost')) {
         ctx.save(); ctx.setLineDash([5 / cam.z, 7 / cam.z]); ctx.lineDashOffset = t * 50;
         ctx.strokeStyle = 'rgba(160,255,230,0.7)'; ctx.lineWidth = 2.5 / cam.z;
@@ -291,6 +306,21 @@ export class Renderer {
       ctx.fillText(e.name, p.x, p.y - r - 12 / cam.z);
     }
     ctx.globalAlpha = 1;
+    // a crown floats over whoever is #1
+    let king: Eel | null = null;
+    for (const e of order) if (!king || e.mass > king.mass) king = e;
+    if (king) {
+      const p = king.pts[0], r = radiusOf(king.mass);
+      if (p.x > vx0 && p.x < vx1 && p.y > vy0 && p.y < vy1) {
+        const s = 10 / cam.z, cx = p.x, cy = p.y - r - (king === me ? 38 : 34) / cam.z - (king === me ? 0 : 13 / cam.z) + Math.sin(t * 3) * 2 / cam.z;
+        ctx.fillStyle = '#ffd34a'; ctx.shadowColor = '#ffb020'; ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(cx - s, cy); ctx.lineTo(cx - s, cy - s * 0.9); ctx.lineTo(cx - s * 0.5, cy - s * 0.4); ctx.lineTo(cx, cy - s * 1.2);
+        ctx.lineTo(cx + s * 0.5, cy - s * 0.4); ctx.lineTo(cx + s, cy - s * 0.9); ctx.lineTo(cx + s, cy); ctx.closePath(); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#ff3b5c'; ctx.beginPath(); ctx.arc(cx, cy - s * 0.35, s * 0.18, 0, 6.29); ctx.fill();
+      }
+    }
     ctx.restore();
 
     // vignette
@@ -312,7 +342,7 @@ export class Renderer {
     const r = radiusOf(e.mass);
     const pts = e.pts;
     const step = Math.max(1, Math.round((r * 0.42) / 5));
-    const glow = this.glows[e.skin], [ballA, ballB] = this.balls[e.skin];
+    const glow = this.glows[e.skin], body = this.balls[e.skin], head = this.heads[e.skin];
     const boosting = e.boost && e.mass > MIN_BOOST_MASS;
     // glow halo (additive), sparser
     ctx.globalCompositeOperation = 'lighter';
@@ -334,14 +364,14 @@ export class Renderer {
       if (p.x < vx0 - r || p.x > vx1 + r || p.y < vy0 - r || p.y > vy1 + r) continue;
       const tail = Math.min(1, (n - i) / 14);
       const rr = r * (0.55 + 0.45 * tail);
-      const band = Math.floor(i / (step * 3)) % 4 === 0;
-      ctx.drawImage(band ? ballB : ballA, p.x - rr, p.y - rr, rr * 2, rr * 2);
+      const spr = body[Math.floor(i / (step * 3)) % body.length];
+      ctx.drawImage(spr, p.x - rr, p.y - rr, rr * 2, rr * 2);
     }
     ctx.globalAlpha = 1;
     // head + eyes
     const hd = pts[0];
     if (hd.x < vx0 - 50 || hd.x > vx1 + 50 || hd.y < vy0 - 50 || hd.y > vy1 + 50) return;
-    ctx.drawImage(ballA, hd.x - r * 1.08, hd.y - r * 1.08, r * 2.16, r * 2.16);
+    ctx.drawImage(head, hd.x - r * 1.08, hd.y - r * 1.08, r * 2.16, r * 2.16);
     const a = e.angle, ex = Math.cos(a), ey = Math.sin(a), px = -ey, py = ex;
     const lookA = e.want;
     for (const side of [-1, 1]) {

@@ -131,6 +131,22 @@ export const sfx = {
     tone(t, midi(84), 0.25, 'square', 0.05, sfxBus, 0.003, 2400);
     noise(t, 0.25, 0.1, 2000, sfxBus, 'bandpass');
   },
+  unlock() {
+    if (!ctx || !sfxOn) return;
+    const t = ctx.currentTime;
+    [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => tone(t + i * 0.07, midi(n), 0.5, 'triangle', 0.09, sfxBus, 0.004));
+    tone(t + 0.5, midi(88), 0.9, 'sine', 0.07, sfxBus, 0.01);
+  },
+  streak(n: number) {
+    if (!ctx || !sfxOn) return;
+    const t = ctx.currentTime, base = 72 + Math.min(n, 5) * 2;
+    [0, 4, 7, 12].forEach((d, i) => tone(t + 0.25 + i * 0.05, midi(base + d), 0.35, 'square', 0.04, sfxBus, 0.003, 3000));
+  },
+  milestone() {
+    if (!ctx || !sfxOn) return;
+    const t = ctx.currentTime;
+    [79, 84, 91].forEach((n, i) => tone(t + i * 0.09, midi(n), 0.45, 'sine', 0.08, sfxBus, 0.004));
+  },
   click() {
     if (!ctx || !sfxOn) return;
     tone(ctx.currentTime, 880, 0.06, 'sine', 0.05, sfxBus, 0.003);

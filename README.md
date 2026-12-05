@@ -1,6 +1,6 @@
 # Snake Arena.io
 
-**Status: v1.2 (December 2026).** Single-player against bots. Playable on desktop and phones, installable, and plays offline.
+**Status: v1.3 (December 2026).** Single-player against bots. Playable on desktop and phones, installable, and plays offline.
 
 A neon snake arena. Eat the glowing dots to grow, boost to get in front of rivals, and don't let your head touch anyone else's body. Knock a snake out and it bursts into glow you can eat. Fight your way to the top of the leaderboard against 15 to 30 bots.
 
@@ -27,7 +27,8 @@ A neon snake arena. Eat the glowing dots to grow, boost to get in front of rival
 - **★ Daily challenge:** one seeded arena per day, identical for everyone and on every attempt. It has its own bot count, difficulty, arena look and a twist (Power Storm, Feast Day, Turbo Day or Classic). Your best for the day is saved.
 - **Arena looks:** Crimson Abyss, Nebula, Toxic Bog, Solar Deep, Glacier, Synthwave.
 - **Records:** your best length in each arena (Blitz counts the length you finish with), your top 10 runs on this device (name, length, KOs, mode, date), and your last 7 daily scores.
-- 15 skins.
+- 15 skins, plus 6 pattern skins (Gold, Candy, Rainbow, Aurora, Galaxy, Tiger) that you unlock through **missions**: reach 1,000 length in one run, knock out 3 snakes in one run, grab 5 power-ups in one run, finish top 3 in a Blitz, finish a Daily run, and reach #1 on the leaderboard. Bots never wear them. Missions and progress are listed in Records.
+- A 👑 crown floats over whoever is #1. Knockouts close together call out DOUBLE KO, TRIPLE KO and RAMPAGE, and every 1,000 length gets a small celebration.
 - P or Esc pauses. M mutes the music. Enter dives again after a run.
 - **Arenas:** Chill (15 bots, gentler), Normal (22), Frenzy (30 smarter, hungrier bots).
 - **⏱ Blitz:** a 3-minute round with food worth 40% more. When the clock hits zero you're ranked by the length you have right then (🥇🥈🥉 for the top three), so playing safe at the end matters. A countdown ticks through the last five seconds.
@@ -64,7 +65,7 @@ Vite and TypeScript, drawn on a 2D canvas, with no runtime dependencies.
   - head-on-body knockouts with kill credit and dropped food, and the arena wall
   - a 40-second Normal arena that stays populated without mass bot crashes
   - each power-up's effect (including Frost range, the Feast ring, Ghost pass-through and Swift turning), orb pickup and restocking
-  - a look for every arena theme, including every daily
+  - a look for every arena theme, including every daily, and pattern skins that bots never wear
   - Blitz being a 3-minute round with richer food
   - the daily seed being stable within a day and different between days
   - a Frenzy tick budget
