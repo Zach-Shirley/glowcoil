@@ -77,8 +77,8 @@ h2 { margin: 0 0 14px; font-size: 26px; }
 .label span { color: var(--dim); letter-spacing: 1px; text-transform: none; font-weight: 500; font-size: 13px; margin-left: 4px; }
 .name { width: 100%; padding: 13px 16px; border-radius: 14px; border: 1px solid var(--line); background: rgba(0,0,0,.35); color: var(--ink); font-size: 16px; outline: none; text-align: center; font-weight: 600; }
 .name:focus { border-color: var(--red); box-shadow: 0 0 0 3px rgba(255,59,78,.2); }
-.skins { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; justify-items: center; }
-.skins button { width: min(100%, 40px); }
+.skins { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; justify-items: center; }
+.skins button { width: min(100%, 42px); min-width: 36px; }
 /* Dive in sits right under the name, so it's on screen on every phone and laptop */
 #menu .panel { display: flex; flex-direction: column; }
 #menu .name { order: 1; }
@@ -184,3 +184,8 @@ kbd { display: inline-block; padding: 1px 7px; border-radius: 6px; background: r
 .missions li b { font-size: 15px; }
 .missions li.got b { color: #7dffb0; }
 #skin-name { text-transform: none; letter-spacing: 0; }
+
+/* long sheets scroll inside the panel and keep their close button in reach */
+#how .panel { max-height: calc(100dvh - 24px); overflow-y: auto; }
+#how-close { position: sticky; bottom: 0; box-shadow: 0 -10px 24px rgba(10,3,14,.9); }
+@media (max-height: 520px) { .themes button { min-height: 36px; } }

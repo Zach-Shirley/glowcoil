@@ -49,33 +49,99 @@ function tone(t: number, f: number, dur: number, type: OscillatorType, vol: numb
   return o;
 }
 
+export type TrackName = 'main' | 'blitz';
+let track: TrackName = 'main', pendingTrack: TrackName = 'main';
+let urgent = false, urgentBars = 0;
+// Blitz: D minor, driving. Dm - Bb - Gm - A, then Dm - F - Bb - A
+const BLITZ_CHORDS = [[62, 65, 69], [58, 62, 65], [55, 58, 62], [57, 61, 64], [62, 65, 69], [53, 57, 60], [58, 62, 65], [57, 61, 64]];
+const BLITZ_ARP = [0, 2, 1, 2, 0, 2, 1, 2, 0, 1, 2, 1, 2, 1, 0, 1];
+const BLITZ_BEAT = 60 / 128;
+
+function kick(t: number, vol: number) {
+  const c = ctx!, o = c.createOscillator(), g = c.createGain();
+  o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.14);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+  o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.28);
+}
+
+function scheduleMain(t0: number, ch: number[]) {
+  // pad: detuned saws through a soft filter
+  for (const n of ch) for (const det of [-6, 6]) {
+    const o = tone(t0, midi(n - 12), BEAT * 4.2, 'sawtooth', 0.035, musicBus, 0.6, 900 + intensity * 900);
+    o.detune.value = det;
+  }
+  // bass
+  tone(t0, midi(ch[0] - 24), BEAT * 1.8, 'triangle', 0.16, musicBus, 0.02, 500);
+  tone(t0 + BEAT * 2, midi(ch[0] - 24), BEAT * 1.6, 'triangle', 0.12, musicBus, 0.02, 500);
+  // plucked arpeggio, eighth notes
+  for (let i = 0; i < 8; i++) {
+    const n = ch[ARP[i]] + (i >= 4 && bar % 2 ? 12 : 0);
+    tone(t0 + i * BEAT / 2, midi(n + 12), BEAT * 0.9, 'triangle', 0.05 + (i % 2 ? 0 : 0.02), musicBus, 0.005, 2600);
+  }
+  // soft pulse kick on beats, hats when intense
+  for (let b = 0; b < 4; b++) {
+    const t = t0 + b * BEAT;
+    kick(t, 0.22);
+    if (intensity > 0.3) noise(t + BEAT / 2, 0.05, 0.03 * intensity, 7000, musicBus);
+  }
+}
+
+function scheduleBlitz(t0: number, ch: number[]) {
+  const B = BLITZ_BEAT, c = ctx!;
+  // pad with a filter that opens across the bar; rises harder under urgency
+  const lp = c.createBiquadFilter(), pg = c.createGain();
+  lp.type = 'lowpass';
+  const lo = urgent ? 700 + Math.min(urgentBars, 6) * 350 : 800 + intensity * 500;
+  const hi = urgent ? lo + 2600 : lo + 700;
+  lp.frequency.setValueAtTime(lo, t0);
+  lp.frequency.exponentialRampToValueAtTime(hi, t0 + B * 4);
+  pg.gain.value = 1; lp.connect(pg); pg.connect(musicBus);
+  for (const n of ch) for (const det of [-8, 8]) {
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.value = midi(n - 12); o.detune.value = det;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.03, t0 + 0.25);
+    g.gain.setValueAtTime(0.03, t0 + B * 3.7);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + B * 4.1);
+    o.connect(g); g.connect(lp); o.start(t0); o.stop(t0 + B * 4.15);
+  }
+  // driving eighth-note bass, accenting the offbeats
+  for (let i = 0; i < 8; i++) {
+    tone(t0 + i * B / 2, midi(ch[0] - 24), B * 0.45, 'sawtooth', i % 2 ? 0.09 : 0.12, musicBus, 0.006, 380 + (i % 2) * 220);
+  }
+  // sixteenth-note arpeggio, a darker square-ish pluck
+  for (let i = 0; i < 16; i++) {
+    const n = ch[BLITZ_ARP[i]] + 12 + (i >= 8 && bar % 2 ? 12 : 0);
+    tone(t0 + i * B / 4, midi(n), B * 0.4, 'square', i % 4 === 0 ? 0.03 : 0.018, musicBus, 0.004, 1800 + intensity * 800);
+  }
+  // four-on-the-floor kick, clap on 2 and 4, offbeat hats
+  for (let b = 0; b < 4; b++) {
+    const t = t0 + b * B;
+    kick(t, 0.26);
+    if (b % 2 === 1) noise(t, 0.12, 0.07, 1500, musicBus, 'bandpass');
+    noise(t + B / 2, 0.04, 0.035, 8000, musicBus);
+  }
+  // fill on the last beat of every fourth bar
+  if (bar % 4 === 3) for (let i = 0; i < 4; i++) noise(t0 + B * 3 + i * B / 4, 0.06, 0.04 + i * 0.01, 2500, musicBus, 'bandpass');
+  // urgency: ticking hi-hat on every eighth
+  if (urgent) for (let i = 0; i < 8; i++) noise(t0 + i * B / 2, 0.03, i % 2 ? 0.05 : 0.07, 9000, musicBus);
+}
+
 function schedule() {
   if (!ctx) return;
   while (nextBar < ctx.currentTime + 0.6) {
-    const t0 = nextBar, ch = CHORDS[bar % CHORDS.length];
-    // pad: detuned saws through a soft filter
-    for (const n of ch) for (const det of [-6, 6]) {
-      const o = tone(t0, midi(n - 12), BEAT * 4.2, 'sawtooth', 0.035, musicBus, 0.6, 900 + intensity * 900);
-      o.detune.value = det;
+    // track changes only land on a bar boundary, so tracks never overlap
+    if (pendingTrack !== track) { track = pendingTrack; bar = 0; }
+    const t0 = nextBar;
+    if (urgent) urgentBars++; else urgentBars = 0;
+    if (track === 'blitz') {
+      scheduleBlitz(t0, BLITZ_CHORDS[bar % BLITZ_CHORDS.length]);
+      nextBar += BLITZ_BEAT * 4;
+    } else {
+      scheduleMain(t0, CHORDS[bar % CHORDS.length]);
+      nextBar += BEAT * 4;
     }
-    // bass
-    tone(t0, midi(ch[0] - 24), BEAT * 1.8, 'triangle', 0.16, musicBus, 0.02, 500);
-    tone(t0 + BEAT * 2, midi(ch[0] - 24), BEAT * 1.6, 'triangle', 0.12, musicBus, 0.02, 500);
-    // plucked arpeggio, eighth notes
-    for (let i = 0; i < 8; i++) {
-      const n = ch[ARP[i]] + (i >= 4 && bar % 2 ? 12 : 0);
-      tone(t0 + i * BEAT / 2, midi(n + 12), BEAT * 0.9, 'triangle', 0.05 + (i % 2 ? 0 : 0.02), musicBus, 0.005, 2600);
-    }
-    // soft pulse kick on beats, hats when intense
-    for (let b = 0; b < 4; b++) {
-      const t = t0 + b * BEAT;
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.18);
-      g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
-      o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.3);
-      if (intensity > 0.3) noise(t + BEAT / 2, 0.05, 0.03 * intensity, 7000, musicBus);
-    }
-    nextBar += BEAT * 4; bar++;
+    bar++;
   }
 }
 
@@ -156,4 +222,6 @@ export const sfx = {
 export function setIntensity(v: number) { intensity += (v - intensity) * 0.05; }
 export function setMusic(on: boolean) { musicOn = on; if (ctx) musicBus.gain.setTargetAtTime(on ? 0.32 : 0, ctx.currentTime, 0.2); }
 export function setSfx(on: boolean) { sfxOn = on; if (ctx) sfxBus.gain.setTargetAtTime(on ? 0.5 : 0, ctx.currentTime, 0.05); }
+export function setTrack(name: 'main' | 'blitz') { pendingTrack = name; }
+export function setUrgency(on: boolean) { urgent = on; }
 export function stopAudio() { if (timer) clearInterval(timer); }

@@ -85,6 +85,16 @@ export class Renderer {
   theme = 0;
   parts: Particle[] = [];
   private powerGlows: Record<string, HTMLCanvasElement> = {};
+  private pulses = new Map<number, number>();   // eel id -> world time of last eat
+  private rings: { x: number; y: number; color: string; size: number; life: number }[] = [];
+
+  /** Eat pulse: the snake's head swells ~12% and eases back. */
+  pulse(e: Eel) { this.pulses.set(e.id, this.now); }
+  /** Knockout shockwave: an expanding, fading ring (~0.5 s) in world space. */
+  shockwave(x: number, y: number, color: string, size: number) {
+    this.rings.push({ x, y, color, size, life: 0.5 });
+    if (this.rings.length > 24) this.rings.shift();
+  }
 
   burst(x: number, y: number, color: string, n: number, speed: number, size = 4) {
     for (let i = 0; i < n; i++) {
@@ -282,6 +292,12 @@ export class Renderer {
       ctx.fillStyle = p.color;
       ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.4 + a * 0.6), 0, 6.29); ctx.fill();
     }
+    for (const rg of this.rings) {
+      const k = 1 - rg.life / 0.5, ease = 1 - (1 - k) * (1 - k);
+      ctx.globalAlpha = (1 - k) * 0.85;
+      ctx.strokeStyle = rg.color; ctx.lineWidth = Math.max(0.5, (1 - k) * rg.size * 0.14);
+      ctx.beginPath(); ctx.arc(rg.x, rg.y, rg.size * (0.3 + ease * 2.2), 0, 6.29); ctx.stroke();
+    }
     ctx.globalCompositeOperation = 'source-over';
     for (const p of this.parts) {
       if (!p.text) continue;
@@ -335,6 +351,10 @@ export class Renderer {
   stepParticles(dt: number) {
     for (const p of this.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy = p.text ? p.vy : p.vy * 0.94; p.life -= dt; }
     if (this.parts.length) this.parts = this.parts.filter(p => p.life > 0);
+    if (this.rings.length) {
+      for (const rg of this.rings) rg.life -= dt;
+      this.rings = this.rings.filter(rg => rg.life > 0);
+    }
   }
 
   private drawEel(e: Eel, t: number, vx0: number, vx1: number, vy0: number, vy1: number, isMe: boolean) {
@@ -371,15 +391,40 @@ export class Renderer {
     // head + eyes
     const hd = pts[0];
     if (hd.x < vx0 - 50 || hd.x > vx1 + 50 || hd.y < vy0 - 50 || hd.y > vy1 + 50) return;
-    ctx.drawImage(head, hd.x - r * 1.08, hd.y - r * 1.08, r * 2.16, r * 2.16);
+    if (boosting && n > 1) {
+      // faint speed streaks trailing behind the head, in the skin's glow colour
+      const bx = -Math.cos(e.angle), by = -Math.sin(e.angle), qx = -by, qy = bx;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = SKINS[e.skin].glow; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.5, r * 0.14);
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath();
+      for (let k = 0; k < 4; k++) {
+        const off = (k - 1.5) * r * 0.55, ph = (t * 9 + k * 0.37) % 1;
+        const s0 = r * (1.2 + ph * 1.2), s1 = s0 + r * (1.1 + 0.8 * ((k * 5) % 3) / 2);
+        ctx.moveTo(hd.x + bx * s0 + qx * off, hd.y + by * s0 + qy * off);
+        ctx.lineTo(hd.x + bx * s1 + qx * off, hd.y + by * s1 + qy * off);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.lineCap = 'butt';
+    }
+    // eat pulse: quick swell, ease back
+    let hs = 1;
+    const pt0 = this.pulses.get(e.id);
+    if (pt0 !== undefined) {
+      const age = this.now - pt0;
+      if (age >= 0.38 || age < 0) this.pulses.delete(e.id);
+      else { const u = age / 0.38; hs = 1 + 0.12 * (u < 0.2 ? u / 0.2 : (1 - (u - 0.2) / 0.8) ** 2); }
+    }
+    const hr = r * hs;
+    ctx.drawImage(head, hd.x - hr * 1.08, hd.y - hr * 1.08, hr * 2.16, hr * 2.16);
     const a = e.angle, ex = Math.cos(a), ey = Math.sin(a), px = -ey, py = ex;
     const lookA = e.want;
     for (const side of [-1, 1]) {
-      const cx = hd.x + ex * r * 0.42 + px * side * r * 0.45, cy = hd.y + ey * r * 0.42 + py * side * r * 0.45;
+      const cx = hd.x + ex * hr * 0.42 + px * side * hr * 0.45, cy = hd.y + ey * hr * 0.42 + py * side * hr * 0.45;
       ctx.fillStyle = '#fbf7ff';
-      ctx.beginPath(); ctx.arc(cx, cy, r * 0.34, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy, hr * 0.34, 0, 6.29); ctx.fill();
       ctx.fillStyle = '#0a0410';
-      ctx.beginPath(); ctx.arc(cx + Math.cos(lookA) * r * 0.13, cy + Math.sin(lookA) * r * 0.13, r * 0.19, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + Math.cos(lookA) * hr * 0.13, cy + Math.sin(lookA) * hr * 0.13, hr * 0.19, 0, 6.29); ctx.fill();
     }
     if (isMe) {
       if (this.graceLeft > 0) {

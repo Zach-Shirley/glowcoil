@@ -1,7 +1,7 @@
 import './style.css';
 import { World, MODES, dailyMode, MIN_BOOST_MASS, POWERS, POWER_TYPES, radiusOf, scoreOf, type Eel, type Mode } from './world';
 import { Renderer, SKINS, THEMES, BASE_SKINS } from './render';
-import { initAudio, sfx, setMusic, setSfx, setIntensity } from './audio';
+import { initAudio, sfx, setMusic, setSfx, setIntensity, setTrack, setUrgency } from './audio';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const store = {
@@ -150,6 +150,7 @@ function startRun() {
   R.snap(me);
   peakRank = 99; runPowers = 0; streak = 0; milestone = 0; crowned = false; runStart = world.time; lastTick = -1; finalRank = 0;
   $('timer').hidden = !mode.timed;
+  setTrack(mode.timed ? 'blitz' : 'main'); setUrgency(false);
   input.boost = false; input.keyTurn = 0;
   state = 'play';
   show(null);
@@ -157,6 +158,7 @@ function startRun() {
 }
 
 function endRun() {
+  setTrack('main'); setUrgency(false);
   if (!me) return;
   state = 'dead';
   deadAt = performance.now();
@@ -250,6 +252,7 @@ $('quit').onclick = () => {
 nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); startRun(); } e.stopPropagation(); });
 
 function goMenu() {
+  setTrack('main'); setUrgency(false);
   me = null; state = 'menu'; show('menu'); paintBest();
 }
 function togglePause() {
@@ -371,6 +374,7 @@ function blitzClock() {
     const el = $('timer');
     el.textContent = `⏱ ${Math.floor(Math.max(0, sec) / 60)}:${String(Math.max(0, sec) % 60).padStart(2, '0')}`;
     el.classList.toggle('hurry', sec <= 10);
+    setUrgency(sec <= 10 && sec > 0);
     if (sec <= 5 && sec > 0) sfx.click();
     if (sec === 30) toast('⏱ 30 seconds left!');
     if (sec === 10) toast('⏱ 10 seconds! Grab what you can');
@@ -487,7 +491,8 @@ function onScreen(e: Eel) {
   return Math.abs(p.x - R.cam.x) * z < R.w / 2 + 200 && Math.abs(p.y - R.cam.y) * z < R.h / 2 + 200;
 }
 function handleEvent(ev: (typeof world.events)[number]) {
-  if (ev.type === 'die' && onScreen(ev.eel)) R.deathBurst(ev.eel);
+  if (ev.type === 'die' && onScreen(ev.eel)) { R.deathBurst(ev.eel); const h = ev.eel.pts[0]; R.shockwave(h.x, h.y, SKINS[ev.eel.skin].glow, radiusOf(ev.eel.mass) * 9); }
+  if (ev.type === 'eat' && onScreen(ev.eel)) R.pulse(ev.eel);
   if (ev.type === 'power' && onScreen(ev.eel)) {
     const P = POWERS[ev.power!], h = ev.eel.pts[0];
     R.burst(h.x, h.y, P.color, ev.v === -1 ? 30 : 18, ev.v === -1 ? 260 : 160, 4);
