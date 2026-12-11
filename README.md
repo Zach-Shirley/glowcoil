@@ -1,6 +1,6 @@
 # Snake Arena.io
 
-**Status: v1.3 (December 2026).** Single-player against bots. Playable on desktop and phones, installable, and plays offline.
+**Status: v1.4 (December 2026).** Single-player against bots. Playable on desktop and phones, installable, and plays offline.
 
 A neon snake arena. Eat the glowing dots to grow, boost to get in front of rivals, and don't let your head touch anyone else's body. Knock a snake out and it bursts into glow you can eat. Fight your way to the top of the leaderboard against 15 to 30 bots.
 
@@ -51,9 +51,9 @@ On Git Bash for Windows, set `MSYS_NO_PATHCONV=1` before passing `BASE_PATH`.
 Vite and TypeScript, drawn on a 2D canvas, with no runtime dependencies.
 
 - `src/world.ts` is the simulation, apart from drawing. A snake is a head plus body points laid at fixed spacing; length and width come from mass. Boosting doubles speed and burns mass, which drops as food. A spatial grid handles collisions and food lookups. Hitting a body knocks you out and scatters about 80% of your mass as food.
-- **Bots** pick a target every 0.2–0.5 s: food worth the trip, a smaller snake to cut off, or an escape from a big snake bearing down on them. Each tick they score a fan of headings for danger. The check samples densely enough that a thin body can't slip between samples, and it projects other snakes' heads forward. Skill varies per bot and per arena. A hunt is called off when the cut-off stops being safe. Big, clever bots coil around much smaller snakes instead of chasing them. Power-ups count as worth a detour. Skilled bots smell fresh knockouts from far off and race to the drop, skip food inside their own turning circle (so they don't loop round it), scan all the way round for a gap when boxed in, play braver with a Shield or Frost, and never chase a snake they can't hurt. A Ghost bot only minds the wall.
+- **Bots** pick a target every 0.2–0.5 s: food worth the trip, a smaller snake to cut off, or an escape from a big snake bearing down on them. Each tick they score a fan of headings for danger. The check samples densely enough that a thin body can't slip between samples, and it projects other snakes' heads forward. Skill varies per bot and per arena. A hunt is called off when the cut-off stops being safe. Big, clever bots coil around much smaller snakes instead of chasing them. Power-ups count as worth a detour. Skilled bots smell fresh knockouts from far off and race to the drop, skip food inside their own turning circle (so they don't loop round it), scan all the way round for a gap when boxed in, play braver with a Shield or Frost, and never chase a snake they can't hurt. A Ghost bot only minds the wall. Bots boost only when the way ahead is clear, or to escape.
 - `src/render.ts` draws with pre-rendered glow and body sprites, with culling, zoom-out as you grow, and a minimap.
-- `src/audio.ts` synthesises all music and sound with Web Audio: an original minor-key groove with a pad, arpeggio and pulse that brightens while you boost, plus eat chimes that climb as you chain them.
+- `src/audio.ts` synthesises all music and sound with Web Audio: two original minor-key grooves (a calm one, and a faster one for Blitz) with a pad, arpeggio and pulse that brightens while you boost, plus eat chimes that climb as you chain them.
 - `build/pwa-plugin.ts` writes a service worker that precaches the build relative to its own scope, so the same build works at `/`, `/glowcoil/` or `/play/glowcoil/`.
 
 ## Verification

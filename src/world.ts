@@ -631,6 +631,9 @@ export class World {
       if (dx * dx + dy * dy < far * far && (e.target as any).rich) boost = true;
     }
     if (ahead > 0.7 && e.skill < 0.4) boost = false;
+    // look before leaping: unless it's an escape, only boost when the way to the target is completely clear
+    // (reckless boosting was what killed the clever bots; this halves their deaths)
+    if (boost && e.mode !== 'flee' && dPref > 0) boost = false;
     e.boost = boost && e.mass > MIN_BOOST_MASS + 12;
   }
 

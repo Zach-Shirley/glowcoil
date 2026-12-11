@@ -1,7 +1,7 @@
 import './style.css';
 import { World, MODES, dailyMode, MIN_BOOST_MASS, POWERS, POWER_TYPES, radiusOf, scoreOf, type Eel, type Mode } from './world';
 import { Renderer, SKINS, THEMES, BASE_SKINS } from './render';
-import { initAudio, sfx, setMusic, setSfx, setIntensity, setTrack, setUrgency } from './audio';
+import { initAudio, sfx, setMusic, setSfx, setIntensity, setTrack, setUrgency, setHidden } from './audio';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const store = {
@@ -139,12 +139,17 @@ function show(id: 'menu' | 'how' | 'over' | 'paused' | 'records' | null) {
 }
 
 function startRun() {
+  if (state === 'play') return;   // Enter on a focused button fires both a click and a keypress
+  (document.activeElement as HTMLElement | null)?.blur();
   initAudio();
   paintSound();
   const name = nameInput.value.trim().slice(0, 16) || 'You';
   store.set('name', nameInput.value.trim());
-  // a fresh world for the daily (identical every attempt); otherwise keep the living arena
-  if (world.mode !== mode || mode.id === 'daily') world = freshWorld();
+  // a fresh world for the daily (identical every attempt) and Blitz (a fair start); otherwise keep the living
+  // arena, unless its biggest snakes have grown so far past the opening sizes that a new dive has no chance
+  const outgrown = (world.leaderboard()[0]?.mass ?? 0) > mode.seedMass * 2;
+  if (world.mode !== mode || mode.id === 'daily' || mode.timed || outgrown) world = freshWorld();
+  else world.eels = world.eels.filter(e => e.alive || e.bot);   // clear away your last snake
   R.theme = themeFor();
   me = world.spawnPlayer(name, skin);
   R.snap(me);
@@ -155,6 +160,15 @@ function startRun() {
   state = 'play';
   show(null);
   $('feed').innerHTML = '';
+  // first dives ever: say what to do, in order, without stopping the game
+  const dives = store.get<number>('dives', 0);
+  store.set('dives', dives + 1);
+  if (dives < 2) {
+    const run = me, tips = isTouch
+      ? ['Drag anywhere to steer', 'Eat the glowing dots to grow', 'Hold ⚡ to boost. Keep your head off other snakes!']
+      : ['Move the mouse to steer', 'Eat the glowing dots to grow', 'Hold click or Space to boost. Keep your head off other snakes!'];
+    tips.forEach((t, i) => setTimeout(() => { if (me === run && run.alive && state === 'play') toast(t); }, 500 + i * 3200));
+  }
 }
 
 function endRun() {
@@ -343,7 +357,7 @@ window.addEventListener('keyup', e => {
   }
 });
 window.addEventListener('blur', () => { input.keys.clear(); input.boost = false; });
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); setHidden(document.hidden); });
 window.addEventListener('resize', () => R.resize());
 
 function applyInput(dt: number) {
@@ -491,7 +505,7 @@ function onScreen(e: Eel) {
   return Math.abs(p.x - R.cam.x) * z < R.w / 2 + 200 && Math.abs(p.y - R.cam.y) * z < R.h / 2 + 200;
 }
 function handleEvent(ev: (typeof world.events)[number]) {
-  if (ev.type === 'die' && onScreen(ev.eel)) { R.deathBurst(ev.eel); const h = ev.eel.pts[0]; R.shockwave(h.x, h.y, SKINS[ev.eel.skin].glow, radiusOf(ev.eel.mass) * 9); }
+  if (ev.type === 'die' && onScreen(ev.eel)) { R.deathBurst(ev.eel); const h = ev.eel.pts[0]; R.shockwave(h.x, h.y, SKINS[ev.eel.skin].glow, radiusOf(ev.eel.mass) * 3); }
   if (ev.type === 'eat' && onScreen(ev.eel)) R.pulse(ev.eel);
   if (ev.type === 'power' && onScreen(ev.eel)) {
     const P = POWERS[ev.power!], h = ev.eel.pts[0];

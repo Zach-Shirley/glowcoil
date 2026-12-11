@@ -7,7 +7,7 @@ const offline = process.argv[4] === 'offline';
 const req = createRequire(path.resolve(process.argv[3], 'package.json'));
 const { chromium } = req('playwright');
 fs.mkdirSync('test-shots', { recursive: true });
-const b = await chromium.launch();
+const b = await chromium.launch({ args: ['--mute-audio'] });
 const errors = [];
 for (const [name, vp, touch] of [['desk', { width: 1280, height: 760 }, false], ['phone', { width: 375, height: 740 }, true]]) {
   const p = await b.newPage({ viewport: vp, hasTouch: touch, isMobile: touch });

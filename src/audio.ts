@@ -23,7 +23,7 @@ function impulse(c: AudioContext, secs: number) {
 }
 
 export function initAudio() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
   const AC = window.AudioContext || (window as any).webkitAudioContext;
   if (!AC) return;
   ctx = new AC();
@@ -128,7 +128,8 @@ function scheduleBlitz(t0: number, ch: number[]) {
 }
 
 function schedule() {
-  if (!ctx) return;
+  if (!ctx || ctx.state !== 'running') return;
+  if (nextBar < ctx.currentTime) nextBar = ctx.currentTime + 0.05;   // after a stall, carry on from now rather than cramming in missed bars
   while (nextBar < ctx.currentTime + 0.6) {
     // track changes only land on a bar boundary, so tracks never overlap
     if (pendingTrack !== track) { track = pendingTrack; bar = 0; }
@@ -224,4 +225,6 @@ export function setMusic(on: boolean) { musicOn = on; if (ctx) musicBus.gain.set
 export function setSfx(on: boolean) { sfxOn = on; if (ctx) sfxBus.gain.setTargetAtTime(on ? 0.5 : 0, ctx.currentTime, 0.05); }
 export function setTrack(name: 'main' | 'blitz') { pendingTrack = name; }
 export function setUrgency(on: boolean) { urgent = on; }
+/** Quiet while the tab or app is in the background. */
+export function setHidden(hidden: boolean) { if (ctx) { if (hidden) ctx.suspend(); else ctx.resume(); } }
 export function stopAudio() { if (timer) clearInterval(timer); }
