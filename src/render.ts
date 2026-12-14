@@ -27,8 +27,37 @@ export const SKINS: Skin[] = [
   { name: 'Aurora', a: '#4dffc3', b: '#0b6b5a', glow: '#38e8ff', bands: [['#4dffc3', '#0b6b5a'], ['#38e8ff', '#0b4f8a'], ['#b46bff', '#3a1470'], ['#38e8ff', '#0b4f8a']] },
   { name: 'Galaxy', a: '#9a8aff', b: '#2a1f6a', glow: '#8a7aff', bands: [['#9a8aff', '#2a1f6a'], ['#4a3aa0', '#140c40'], ['#ff8ad8', '#5a1450'], ['#4a3aa0', '#140c40']] },
   { name: 'Tiger', a: '#ff9a1f', b: '#8a3a06', glow: '#ff8a10', bands: [['#ffa52a', '#8a3a06'], ['#ffa52a', '#8a3a06'], ['#3a2414', '#120a06']] },
+  // your own bead pattern (built in the bead maker); its beads are filled in from your saved profile
+  { name: 'Beads', a: '#ff3b4e', b: '#8a0f2a', glow: '#ff2a48', bands: [['#ff3b4e', '#8a0f2a']] },
 ];
 export const BASE_SKINS = 15;
+export const BEAD_SKIN = 21;
+export type BeadKind = 'glow' | 'pearl' | 'gem' | 'metal' | 'star';
+export interface Bead { id: string; name: string; a: string; b: string; glow: string; kind: BeadKind }
+/** The first ten are free; the jewels after them unlock through achievements. */
+export const BEADS: Bead[] = [
+  { id: 'ember', name: 'Ember', a: '#ff3b4e', b: '#8a0f2a', glow: '#ff2a48', kind: 'glow' },
+  { id: 'volt', name: 'Voltage', a: '#38e8ff', b: '#0b4f8a', glow: '#2fd6ff', kind: 'glow' },
+  { id: 'toxic', name: 'Toxic', a: '#9dff3a', b: '#1f7a2c', glow: '#8cff2a', kind: 'glow' },
+  { id: 'orchid', name: 'Orchid', a: '#e45bff', b: '#55137a', glow: '#d040ff', kind: 'glow' },
+  { id: 'solar', name: 'Solar', a: '#ffc93b', b: '#a1450a', glow: '#ffb020', kind: 'glow' },
+  { id: 'frost', name: 'Frost', a: '#e8f6ff', b: '#4a6c9a', glow: '#bfe6ff', kind: 'glow' },
+  { id: 'coral', name: 'Coral', a: '#ff7a59', b: '#7a1f3d', glow: '#ff6a4a', kind: 'glow' },
+  { id: 'abyss', name: 'Abyss', a: '#7b6bff', b: '#2a2070', glow: '#6a5aff', kind: 'glow' },
+  { id: 'mint', name: 'Mint', a: '#4dffc3', b: '#0b6b5a', glow: '#2affb4', kind: 'glow' },
+  { id: 'rose', name: 'Rose', a: '#ff6fb1', b: '#7d1450', glow: '#ff4fa0', kind: 'glow' },
+  { id: 'pearl', name: 'Pearl', a: '#fffaf2', b: '#b9a6cc', glow: '#ffe8f6', kind: 'pearl' },
+  { id: 'gold', name: 'Gold', a: '#ffe68a', b: '#9a6000', glow: '#ffc83a', kind: 'metal' },
+  { id: 'chrome', name: 'Chrome', a: '#ffffff', b: '#5a6a7e', glow: '#cfe8ff', kind: 'metal' },
+  { id: 'ruby', name: 'Ruby', a: '#ff5a78', b: '#7a0820', glow: '#ff2a48', kind: 'gem' },
+  { id: 'emerald', name: 'Emerald', a: '#6affa8', b: '#0a5a2a', glow: '#2aff8a', kind: 'gem' },
+  { id: 'sapphire', name: 'Sapphire', a: '#6aa6ff', b: '#0a1a7a', glow: '#3a7aff', kind: 'gem' },
+  { id: 'amethyst', name: 'Amethyst', a: '#cf8aff', b: '#3a0a6a', glow: '#a05aff', kind: 'gem' },
+  { id: 'onyx', name: 'Onyx', a: '#8a8aa6', b: '#0a0a14', glow: '#b8b8ff', kind: 'gem' },
+  { id: 'star', name: 'Starlight', a: '#fff6b0', b: '#c08a10', glow: '#ffe24a', kind: 'star' },
+];
+export const FREE_BEADS = 10;
+export const beadById = (id: string) => BEADS.find(b => b.id === id);
 export interface Theme { name: string; bg: [string, string, string]; snow: string; dots: string; outside: string; rim: string; swatch: string }
 export const THEMES: Theme[] = [
   { name: 'Crimson Abyss', bg: ['#1a0b1f', '#0d0612', '#040207'], snow: '#c9a8ff', dots: '#5a2a6a', outside: 'rgba(70,6,18,0.55)', rim: '255,60,90', swatch: '#ff3b4e' },
@@ -65,6 +94,50 @@ const ballSprite = (a: string, b: string, rim: string) => sprite(96, (g, s) => {
   // a faint coloured rim so every segment has an edge against the dark
   g.strokeStyle = rim + '66'; g.lineWidth = s * 0.035; g.beginPath(); g.arc(s / 2, s / 2, s / 2 - s * 0.03, 0, 6.29); g.stroke();
 });
+/** One bead of a bead skin, drawn in its own style. */
+export const beadSprite = (bd: Bead) => {
+  if (bd.kind === 'glow') return ballSprite(bd.a, bd.b, bd.glow);
+  return sprite(96, (g, s) => {
+    const c = s / 2, R = s / 2 - 1;
+    g.save(); g.beginPath(); g.arc(c, c, R, 0, 6.29); g.clip();
+    if (bd.kind === 'pearl') {
+      const gr = g.createRadialGradient(s * 0.38, s * 0.34, s * 0.02, c, c, R);
+      gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, bd.a); gr.addColorStop(0.85, bd.b); gr.addColorStop(1, mix(bd.b, '#05030a', 0.5));
+      g.fillStyle = gr; g.fillRect(0, 0, s, s);
+      g.globalAlpha = 0.35; g.strokeStyle = '#9ff0ff'; g.lineWidth = s * 0.08; g.beginPath(); g.arc(c, c, R * 0.72, 0.4, 1.9); g.stroke();
+      g.strokeStyle = '#ffb0e8'; g.beginPath(); g.arc(c, c, R * 0.72, 3.5, 4.6); g.stroke(); g.globalAlpha = 1;
+    } else if (bd.kind === 'metal') {
+      const gr = g.createLinearGradient(0, 0, s * 0.3, s);
+      gr.addColorStop(0, bd.a); gr.addColorStop(0.3, bd.b); gr.addColorStop(0.48, bd.a); gr.addColorStop(0.62, mix(bd.b, '#000000', 0.35)); gr.addColorStop(0.85, bd.a); gr.addColorStop(1, bd.b);
+      g.fillStyle = gr; g.fillRect(0, 0, s, s);
+    } else if (bd.kind === 'gem') {
+      // faceted: eight wedges around a bright table
+      g.fillStyle = bd.b; g.fillRect(0, 0, s, s);
+      for (let k = 0; k < 8; k++) {
+        const a0 = k / 8 * 6.283 - 0.39, a1 = a0 + 0.785, lit = 0.5 + 0.5 * Math.cos(a0 + 0.39 + 2.3);
+        g.fillStyle = mix(bd.b, bd.a, 0.25 + lit * 0.7);
+        g.beginPath(); g.moveTo(c + Math.cos(a0) * R * 0.45, c + Math.sin(a0) * R * 0.45); g.lineTo(c + Math.cos(a0) * R * 1.05, c + Math.sin(a0) * R * 1.05);
+        g.lineTo(c + Math.cos(a1) * R * 1.05, c + Math.sin(a1) * R * 1.05); g.lineTo(c + Math.cos(a1) * R * 0.45, c + Math.sin(a1) * R * 0.45); g.closePath(); g.fill();
+      }
+      g.fillStyle = mix(bd.a, '#ffffff', 0.25); g.beginPath();
+      for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283 - 0.39; g[k ? 'lineTo' : 'moveTo'](c + Math.cos(a) * R * 0.45, c + Math.sin(a) * R * 0.45); }
+      g.closePath(); g.fill();
+    } else {
+      const gr = g.createRadialGradient(s * 0.4, s * 0.36, s * 0.04, c, c, R);
+      gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.2, bd.a); gr.addColorStop(0.8, bd.b); gr.addColorStop(1, mix(bd.b, '#05030a', 0.6));
+      g.fillStyle = gr; g.fillRect(0, 0, s, s);
+    }
+    g.restore();
+    // shine and sparkle
+    g.fillStyle = 'rgba(255,255,255,0.75)'; g.beginPath(); g.ellipse(s * 0.36, s * 0.3, s * 0.11, s * 0.06, -0.7, 0, 6.29); g.fill();
+    if (bd.kind === 'star' || bd.kind === 'gem') {
+      const x = bd.kind === 'star' ? c : s * 0.66, y = bd.kind === 'star' ? c : s * 0.62, q = bd.kind === 'star' ? s * 0.3 : s * 0.13;
+      g.fillStyle = '#ffffff'; g.beginPath();
+      g.moveTo(x, y - q); g.quadraticCurveTo(x, y, x + q, y); g.quadraticCurveTo(x, y, x, y + q); g.quadraticCurveTo(x, y, x - q, y); g.quadraticCurveTo(x, y, x, y - q); g.fill();
+    }
+    g.strokeStyle = bd.glow + '88'; g.lineWidth = s * 0.035; g.beginPath(); g.arc(c, c, R - s * 0.02, 0, 6.29); g.stroke();
+  });
+};
 const foodSprite = (col: string) => sprite(64, (g, s) => {
   const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
   gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.14, col); gr.addColorStop(0.32, col + '88'); gr.addColorStop(1, col + '00');
@@ -77,6 +150,27 @@ export class Renderer {
   cam = { x: 0, y: 0, z: 1 };
   private glows: HTMLCanvasElement[];
   private balls: HTMLCanvasElement[][];   // sprites cycled band by band along the body
+  private beadCache = new Map<string, HTMLCanvasElement>();
+  private beadSprite(id: string) { let c = this.beadCache.get(id); if (!c) { c = beadSprite(beadById(id) ?? BEADS[0]); this.beadCache.set(id, c); } return c; }
+  /** Fill in the bead skin from a saved pattern. */
+  setBeads(ids: string[]) {
+    const L = ids.map(id => beadById(id) ?? BEADS[0]), f = L[0], sk = SKINS[BEAD_SKIN];
+    sk.a = f.a; sk.b = f.b; sk.glow = f.glow; sk.bands = L.map(b => [b.a, b.b]);
+    this.balls[BEAD_SKIN] = ids.map(id => this.beadSprite(id)); this.heads[BEAD_SKIN] = this.balls[BEAD_SKIN][0]; this.glows[BEAD_SKIN] = glowSprite(f.glow);
+  }
+  /** A little wavy snake wearing a bead pattern, for the bead maker. */
+  previewBeads(cv: HTMLCanvasElement, ids: string[], t: number) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const g = cv.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    if (!ids.length) return;
+    const r = Math.min(15, H * 0.2), sp = r * 0.84, n = Math.floor((W - r * 4) / sp);
+    for (let i = n - 1; i >= 0; i--) {
+      const x = r * 2 + (n - 1 - i) * sp, y = H / 2 + Math.sin((n - i) * 0.28 - t * 3) * H * 0.18;
+      const rr = r * (0.6 + 0.4 * Math.min(1, (n - i) / 8));
+      g.drawImage(i === 0 ? this.beadSprite(ids[0]) : this.beadSprite(ids[i % ids.length]), x - rr, y - rr, rr * 2, rr * 2);
+    }
+  }
   private heads: HTMLCanvasElement[];
   private foods: HTMLCanvasElement[];
   private snow: { x: number; y: number; z: number; s: number }[] = [];
@@ -384,7 +478,7 @@ export class Renderer {
       if (p.x < vx0 - r || p.x > vx1 + r || p.y < vy0 - r || p.y > vy1 + r) continue;
       const tail = Math.min(1, (n - i) / 14);
       const rr = r * (0.55 + 0.45 * tail);
-      const spr = body[Math.floor(i / (step * 3)) % body.length];
+      const spr = body[Math.floor(i / (e.skin === BEAD_SKIN ? step * 2 : step * 3)) % body.length];
       ctx.drawImage(spr, p.x - rr, p.y - rr, rr * 2, rr * 2);
     }
     ctx.globalAlpha = 1;
@@ -464,6 +558,13 @@ export class Renderer {
       if (!e.alive || e === me || e.mass < 120) continue;
       g.fillStyle = SKINS[e.skin].glow + '66';
       for (let i = 0; i < e.pts.length; i += 20) g.fillRect(e.pts[i].x * k - 1, e.pts[i].y * k - 1, 2, 2);
+    }
+    // glow blooms: a pulsing gold ring
+    for (const b of world.blooms) {
+      const ph = (world.time * 1.6) % 1;
+      g.strokeStyle = `rgba(255,211,74,${0.9 - ph * 0.7})`; g.lineWidth = 2;
+      g.beginPath(); g.arc(b.x * k, b.y * k, 4 + ph * 7, 0, 6.29); g.stroke();
+      g.fillStyle = '#ffd34a'; g.beginPath(); g.arc(b.x * k, b.y * k, 2.5, 0, 6.29); g.fill();
     }
     for (const p of world.powerups) { g.fillStyle = POWERS[p.type].color; g.beginPath(); g.arc(p.x * k, p.y * k, 1.8, 0, 6.29); g.fill(); }
     if (me && me.alive) {

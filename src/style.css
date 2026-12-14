@@ -198,3 +198,23 @@ kbd { display: inline-block; padding: 1px 7px; border-radius: 6px; background: r
 @media (max-height: 520px) { .themes button { min-height: 36px; } }
 /* Blitz: keep toasts clear of the clock */
 @media (min-width: 561px) { .timer:not([hidden]) ~ .feed { top: 114px; } }
+
+/* bead skins */
+.skins button.beadbtn { position: relative; }
+.skins button.beadbtn::after { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; font-weight: 900; font-size: 18px; color: #fff; text-shadow: 0 0 4px #000, 0 0 2px #000; }
+#beads .panel { width: min(470px, 100%); }
+.bead-preview { display: block; width: 100%; height: 74px; margin: 6px 0 4px; border-radius: 14px; background: radial-gradient(ellipse at 50% 50%, rgba(80,30,110,.45), rgba(10,4,16,.9)); }
+.bead-slots, .bead-pal { display: grid; gap: 6px; justify-items: center; margin: 6px 0 10px; }
+.bead-slots { grid-template-columns: repeat(10, 1fr); }
+.bead-pal { grid-template-columns: repeat(7, 1fr); }
+.bead-slots button, .bead-pal button, i.bead { width: min(100%, 40px); aspect-ratio: 1; border-radius: 50%; padding: 0; border: 2px solid rgba(255,255,255,.14); cursor: pointer; position: relative;
+  background: radial-gradient(circle at 38% 34%, #fff 0 7%, var(--a) 22%, var(--b) 82%); box-shadow: 0 0 10px color-mix(in srgb, var(--g) 50%, transparent); }
+.bead-slots button { min-width: 0; }
+.bead-slots button:not(.full) { background: rgba(255,255,255,.05); border-style: dashed; box-shadow: none; cursor: default; }
+.k-gem { border-radius: 30% !important; background: conic-gradient(from 22deg, var(--a), var(--b), var(--a), var(--b), var(--a), var(--b), var(--a), var(--b), var(--a)) !important; }
+.k-metal { background: linear-gradient(160deg, var(--a), var(--b) 32%, var(--a) 50%, var(--b) 70%, var(--a)) !important; }
+.k-pearl { background: radial-gradient(circle at 36% 32%, #fff 0 12%, var(--a) 38%, var(--b) 92%) !important; }
+.k-star::before { content: '✦'; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 15px; }
+.bead-pal button.locked::after { content: '🔒'; position: absolute; inset: -2px; border-radius: inherit; background: rgba(8,2,12,.62); display: grid; place-items: center; font-size: 12px; }
+.bead-pal button:hover, .bead-slots button.full:hover { transform: scale(1.08); }
+i.bead { display: inline-block; width: 22px; height: 22px; cursor: default; }

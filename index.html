@@ -60,13 +60,16 @@
         <h2>How to play</h2>
         <ul class="how">
           <li><b>Steer</b> with your mouse, or drag a thumb anywhere on a phone. Keys: <kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd>.</li>
-          <li><b>Eat the glowing dots</b> to grow longer. Bigger ones are worth more.</li>
+          <li><b>Eat the glowing dots</b> to grow longer. Bigger ones are worth more. <b>✦ Glow blooms</b> open every so often: a field of rich food, marked on the map.</li>
           <li><b>Boost</b> by holding the mouse button, <kbd>Space</kbd>, <kbd>W</kbd>, or the ⚡ button. It's fast, but it burns your length.</li>
-          <li>If your <b>head touches another snake</b>, you're out. Get in front of rivals so <i>they</i> hit <i>you</i>, then eat the glow they drop.</li>
+          <li>If your <b>head touches the middle of another snake's body</b>, you're out. Only a thin line down the middle counts, so you can squeeze through tight gaps. Get in front of rivals so <i>they</i> hit <i>you</i>, then eat the glow they drop.</li>
+          <li><b>Coil to trap.</b> A loop in your body slowly tightens as it moves toward your tail, so a snake caught inside your circle gets squeezed.</li>
+          <li><b>Small is nimble.</b> Small snakes turn tighter and move a little faster, so they can loop round a giant. Giants slowly lose length unless they keep eating.</li>
+          <li><b>👑 The king</b> (#1) wears a crown. Topple the king and its body pays a bounty: more glow than usual.</li>
           <li><b>Power-ups</b> glow in rings around the arena: 🧲 Magnet pulls food from far away, ⚡ Surge gives free, faster boost, ✖2 Double makes food worth twice as much, 🛡 Shield saves you from one crash, ❄ Frost slows rivals near you, ✦ Feast bursts out a ring of food, 👻 Ghost lets you slip through snakes for 5 seconds, 🌀 Swift gives razor-sharp turns. Bots grab them too!</li>
           <li><b>★ Daily</b>: one arena a day, the same for everyone, with a twist. Beat your best today.</li>
           <li><b>⏱ Blitz</b>: a 3-minute round with richer food. When the clock hits zero you're ranked by the length you have right then, so keep it safe at the end.</li>
-          <li><b>Missions</b> unlock 6 pattern skins (🔒 in the skin picker; tap one to see its mission). Your progress is in Records.</li>
+          <li><b>Missions</b> unlock 6 pattern skins (🔒 in the skin picker; tap one to see its mission). <b>Achievements</b> unlock jewel beads for your own <b>bead skin</b> (the last button in the skin picker). Your progress is in Records.</li>
           <li>Stay inside the glowing ring.</li>
           <li>You flicker for 3 seconds after you dive in: you can pass through other snakes while you find your feet.</li>
           <li><kbd>P</kbd> or <kbd>Esc</kbd> pauses.</li>
@@ -75,12 +78,30 @@
       </div>
     </section>
 
+    <section class="overlay" id="beads" hidden>
+      <div class="panel">
+        <h2>Bead maker</h2>
+        <p class="tag">Build a pattern of up to 10 beads. It repeats all the way down your body.</p>
+        <canvas class="bead-preview" id="bead-preview"></canvas>
+        <div class="label">Your pattern <span id="bead-count"></span> <small>· tap a bead to take it out</small></div>
+        <div class="bead-slots" id="bead-slots"></div>
+        <div class="label">Add a bead <span id="bead-name"></span></div>
+        <div class="bead-pal" id="bead-pal"></div>
+        <div class="menu-row">
+          <button class="btn small" id="bead-clear" type="button">Start over</button>
+          <button class="btn small" id="bead-mirror" type="button">Mirror it</button>
+        </div>
+        <button class="btn primary" id="bead-done" type="button">Wear it</button>
+      </div>
+    </section>
     <section class="overlay" id="records" hidden>
       <div class="panel">
         <h2>Your records</h2>
         <div class="rec-bests" id="rec-bests"></div>
         <h3 class="rec-h">Missions · unlock skins</h3>
         <ol class="records missions" id="rec-missions"></ol>
+        <h3 class="rec-h">Achievements · unlock jewel beads</h3>
+        <ol class="records missions" id="rec-ach"></ol>
         <h3 class="rec-h">Top runs</h3>
         <ol class="records" id="rec-list"></ol>
         <h3 class="rec-h">★ Daily history</h3>

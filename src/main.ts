@@ -1,6 +1,6 @@
 import './style.css';
 import { World, MODES, dailyMode, MIN_BOOST_MASS, POWERS, POWER_TYPES, radiusOf, scoreOf, type Eel, type Mode } from './world';
-import { Renderer, SKINS, THEMES, BASE_SKINS } from './render';
+import { Renderer, SKINS, THEMES, BASE_SKINS, BEAD_SKIN, BEADS, FREE_BEADS, beadById } from './render';
 import { initAudio, sfx, setMusic, setSfx, setIntensity, setTrack, setUrgency, setHidden } from './audio';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -42,7 +42,37 @@ const MISSIONS: { skin: number; text: string; done: (r: RunStats) => boolean; pr
   { skin: BASE_SKINS + 5, text: 'Reach #1 on the leaderboard', done: r => r.rank1 },
 ];
 const unlocked = new Set(store.get<number[]>('unlocks', []));
-const isLocked = (i: number) => i >= BASE_SKINS && !unlocked.has(i);
+const isLocked = (i: number) => i >= BASE_SKINS && i !== BEAD_SKIN && !unlocked.has(i);
+
+// ---------- bead skins: your own pattern of up to 10 beads; jewels unlock through achievements ----------
+interface Ach { bead: string; text: string; done: (a: RunAch) => boolean }
+interface RunAch { len: number; kos: number; streak: number; king: boolean; squeeze: boolean; secs: number; frenzyTop: boolean }
+const ACHIEVEMENTS: Ach[] = [
+  { bead: 'pearl', text: 'Reach 5,000 length', done: a => a.len >= 5000 },
+  { bead: 'gold', text: 'Reach 10,000 length', done: a => a.len >= 10000 },
+  { bead: 'sapphire', text: 'Reach 20,000 length', done: a => a.len >= 20000 },
+  { bead: 'ruby', text: 'Knock out 5 snakes in one run', done: a => a.kos >= 5 },
+  { bead: 'star', text: 'Land a triple KO', done: a => a.streak >= 3 },
+  { bead: 'emerald', text: 'Topple the king (the #1 snake)', done: a => a.king },
+  { bead: 'amethyst', text: 'Squeeze a snake: it crashes into the back half of your body', done: a => a.squeeze },
+  { bead: 'chrome', text: 'Survive 5 minutes in one run', done: a => a.secs >= 300 },
+  { bead: 'onyx', text: 'Reach #1 in Frenzy', done: a => a.frenzyTop },
+];
+const beadUnlocks = new Set(store.get<string[]>('beadUnlocks', []));
+const beadLocked = (id: string) => BEADS.findIndex(b => b.id === id) >= FREE_BEADS && !beadUnlocks.has(id);
+const cleanBeads = (l: unknown) => (Array.isArray(l) ? l : []).filter((id): id is string => typeof id === 'string' && !!beadById(id) && !beadLocked(id)).slice(0, 10);
+let beads = cleanBeads(store.get<unknown>('beads', ['ember', 'solar', 'ember', 'frost']));
+if (!beads.length) beads = ['ember', 'solar'];
+let runAch: RunAch = { len: 0, kos: 0, streak: 0, king: false, squeeze: false, secs: 0, frenzyTop: false };
+function checkAch() {
+  for (const a of ACHIEVEMENTS) {
+    if (beadUnlocks.has(a.bead) || !a.done(runAch)) continue;
+    beadUnlocks.add(a.bead); store.set('beadUnlocks', [...beadUnlocks]);
+    const b = beadById(a.bead)!;
+    sfx.unlock(); toast(`💎 New bead unlocked: ${b.name}! Add it in the bead maker`);
+    if (me && me.alive) R.floatText(me.pts[0].x, me.pts[0].y - 130, `💎 ${b.name.toUpperCase()}`, b.glow);
+  }
+}
 let runPowers = 0;
 function checkMissions(r: RunStats) {
   for (const m of MISSIONS) {
@@ -66,17 +96,50 @@ SKINS.forEach((s, i) => {
   b.style.background = `radial-gradient(circle at 38% 34%, #fff 0 6%, ${s.a} 20%, ${s.b} 78%)`;
   b.style.color = s.glow;
   b.onclick = () => {
+    if (i === BEAD_SKIN) { skin = i; store.set('skin', i); sfx.click(); paintSkins(); openBeads(); return; }
     if (isLocked(i)) { sfx.click(); $('skin-name').textContent = `🔒 ${s.name}: ${MISSIONS.find(m => m.skin === i)!.text}`; return; }
     skin = i; store.set('skin', i); sfx.click(); paintSkins();
   };
-  if (s.bands) b.style.background = `conic-gradient(from 30deg, ${s.bands.map(([a]) => a).join(', ')}, ${s.bands[0][0]})`;
+  if (i === BEAD_SKIN) b.classList.add('beadbtn');
+  else if (s.bands) b.style.background = `conic-gradient(from 30deg, ${s.bands.map(([a]) => a).join(', ')}, ${s.bands[0][0]})`;
   skinsEl.appendChild(b);
 });
-if (isLocked(skin)) skin = 0;
+if (typeof skin !== 'number' || !SKINS[skin] || isLocked(skin)) skin = 0;
+R.setBeads(beads);
 function paintSkins() {
   [...skinsEl.children].forEach((c, i) => { c.classList.toggle('sel', i === skin); c.classList.toggle('locked', isLocked(i)); });
-  $('skin-name').textContent = SKINS[skin].name;
+  $('skin-name').textContent = skin === BEAD_SKIN ? 'Your beads' : SKINS[skin].name;
+  const bb = skinsEl.children[BEAD_SKIN] as HTMLElement;
+  bb.style.background = `conic-gradient(${beads.map(id => beadById(id)!.a).join(', ')}, ${beadById(beads[0])!.a})`;
 }
+// the bead maker
+const slotsEl = $('bead-slots'), palEl = $('bead-pal'), prevEl = $<HTMLCanvasElement>('bead-preview');
+function openBeads() { paintBeads(); show('beads'); }
+function paintBeads() {
+  slotsEl.innerHTML = Array.from({ length: 10 }, (_, i) => {
+    const b = beads[i] ? beadById(beads[i])! : null;
+    return `<button type="button" data-i="${i}" class="slot${b ? ' full k-' + b.kind : ''}" ${b ? `style="--a:${b.a};--b:${b.b};--g:${b.glow}" aria-label="Remove ${b.name} bead ${i + 1}"` : 'aria-label="Empty slot" disabled'}></button>`;
+  }).join('');
+  palEl.innerHTML = BEADS.map(b => `<button type="button" data-id="${b.id}" class="bead k-${b.kind}${beadLocked(b.id) ? ' locked' : ''}" style="--a:${b.a};--b:${b.b};--g:${b.glow}" aria-label="${b.name}${beadLocked(b.id) ? ' (locked)' : ''}"></button>`).join('');
+  $('bead-count').textContent = `${beads.length}/10`;
+  R.setBeads(beads); store.set('beads', beads); paintSkins();
+}
+slotsEl.onclick = e => {
+  const t = (e.target as HTMLElement).closest('button'); if (!t || !t.dataset.i) return;
+  if (beads.length > 1) { beads.splice(+t.dataset.i, 1); sfx.click(); paintBeads(); }
+  else $('bead-name').textContent = 'A pattern needs at least one bead';
+};
+palEl.onclick = e => {
+  const t = (e.target as HTMLElement).closest('button'); if (!t || !t.dataset.id) return;
+  const b = beadById(t.dataset.id)!;
+  if (beadLocked(b.id)) { sfx.click(); $('bead-name').textContent = `🔒 ${b.name}: ${ACHIEVEMENTS.find(a => a.bead === b.id)!.text}`; return; }
+  $('bead-name').textContent = b.name;
+  if (beads.length >= 10) { $('bead-name').textContent = 'The pattern is full (10). Tap a slot to remove a bead'; return; }
+  beads.push(b.id); sfx.click(); paintBeads();
+};
+$('bead-clear').onclick = () => { beads = beads.slice(0, 1); sfx.click(); paintBeads(); };
+$('bead-mirror').onclick = () => { if (beads.length > 1 && beads.length <= 5) { beads = [...beads, ...beads.slice(1, -1).reverse()].slice(0, 10); sfx.click(); paintBeads(); } };
+$('bead-done').onclick = () => { skin = BEAD_SKIN; store.set('skin', skin); sfx.click(); paintSkins(); show('menu'); };
 paintSkins();
 const modesEl = $('modes');
 for (const m of ALL_MODES) {
@@ -133,9 +196,9 @@ function paintSound() {
 paintSound();
 
 interface RunRecord { name: string; len: number; kos: number; mode: string; date: number }
-function show(id: 'menu' | 'how' | 'over' | 'paused' | 'records' | null) {
-  for (const o of ['menu', 'how', 'over', 'paused', 'records']) $(o).hidden = o !== id;
-  $('hud').hidden = !(state === 'play' || state === 'paused' || state === 'dead') || id === 'menu' || id === 'how' || id === 'records';
+function show(id: 'menu' | 'how' | 'over' | 'paused' | 'records' | 'beads' | null) {
+  for (const o of ['menu', 'how', 'over', 'paused', 'records', 'beads']) $(o).hidden = o !== id;
+  $('hud').hidden = !(state === 'play' || state === 'paused' || state === 'dead') || id === 'menu' || id === 'how' || id === 'records' || id === 'beads';
 }
 
 function startRun() {
@@ -147,13 +210,13 @@ function startRun() {
   store.set('name', nameInput.value.trim());
   // a fresh world for the daily (identical every attempt) and Blitz (a fair start); otherwise keep the living
   // arena, unless its biggest snakes have grown so far past the opening sizes that a new dive has no chance
-  const outgrown = (world.leaderboard()[0]?.mass ?? 0) > mode.seedMass * 2;
+  const outgrown = (world.leaderboard()[0]?.mass ?? 0) > Math.max(mode.seedMass * 5, 3500);
   if (world.mode !== mode || mode.id === 'daily' || mode.timed || outgrown) world = freshWorld();
   else world.eels = world.eels.filter(e => e.alive || e.bot);   // clear away your last snake
   R.theme = themeFor();
   me = world.spawnPlayer(name, skin);
   R.snap(me);
-  peakRank = 99; runPowers = 0; streak = 0; milestone = 0; crowned = false; runStart = world.time; lastTick = -1; finalRank = 0;
+  runAch = { len: 0, kos: 0, streak: 0, king: false, squeeze: false, secs: 0, frenzyTop: false }; kingName = ''; peakRank = 99; runPowers = 0; streak = 0; milestone = 0; crowned = false; runStart = world.time; lastTick = -1; finalRank = 0;
   $('timer').hidden = !mode.timed;
   setTrack(mode.timed ? 'blitz' : 'main'); setUrgency(false);
   input.boost = false; input.keyTurn = 0;
@@ -212,6 +275,7 @@ function endRun() {
   $('over-time').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
   const arenaName = mode.id === 'daily' ? 'Daily' : mode.label;
   $('over-best').textContent = (isBest ? '★ New best length!' : len > arenaBest && arenaBest ? `★ New ${arenaName} best!` : `${arenaName} best: ${Math.max(arenaBest, len).toLocaleString()}`) + (mode.id === 'daily' ? dailyNote : '');
+  runAch.len = Math.max(runAch.len, len); runAch.kos = me.kills; checkAch();
   checkMissions({ len, kos: me.kills, powers: runPowers, rank1: peakRank === 1 || (timeUp && finalRank === 1), blitzTop3: timeUp && finalRank <= 3, daily: mode.id === 'daily' });
   paintModes();
   paintBest();
@@ -223,7 +287,14 @@ $('how-btn').onclick = () => { initAudio(); sfx.click(); show('how'); };
 $('how-close').onclick = () => { sfx.click(); show('menu'); };
 $('rec-btn').onclick = () => { initAudio(); sfx.click(); paintRecords(); show('records'); };
 $('rec-close').onclick = () => { sfx.click(); show('menu'); };
+function paintAch() {
+  $('rec-ach').innerHTML = ACHIEVEMENTS.map(a => {
+    const b = beadById(a.bead)!, got = beadUnlocks.has(a.bead);
+    return `<li class="${got ? 'got' : ''}"><i class="msw bead k-${b.kind}" style="--a:${b.a};--b:${b.b};--g:${b.glow}"></i><span class="nm">${a.text}<small>${got ? `${b.name} bead unlocked` : `Unlocks the ${b.name} bead`}</small></span><b>${got ? '✓' : '🔒'}</b></li>`;
+  }).join('');
+}
 function paintMissions() {
+  paintAch();
   $('rec-missions').innerHTML = MISSIONS.map(m => {
     const s = SKINS[m.skin], got = unlocked.has(m.skin);
     const sw = `conic-gradient(${s.bands!.map(([a]) => a).join(', ')}, ${s.bands![0][0]})`;
@@ -341,7 +412,7 @@ window.addEventListener('keydown', e => {
     if (k === 'escape' && !$('over').hidden) goMenu();
   } else if (state === 'menu') {
     if (k === 'enter' && !$('menu').hidden) startRun();
-    if (k === 'escape' && (!$('how').hidden || !$('records').hidden)) show('menu');
+    if (k === 'escape' && (!$('how').hidden || !$('records').hidden || !$('beads').hidden)) show('menu');
   }
   if (k === 'm') { initAudio(); $('mute').click(); }
 });
@@ -402,7 +473,7 @@ function blitzClock() {
   }
 }
 
-let streak = 0, streakAt = -99, milestone = 0, crowned = false;
+let streak = 0, streakAt = -99, milestone = 0, crowned = false, kingName = '', kingAt = -99;
 
 // ---------- HUD ----------
 const boardEl = $('board');
@@ -420,6 +491,13 @@ function paintHud() {
     }
     if (rank === 1 && peakRank === 1 && !crowned) { crowned = true; toast('👑 You are #1! Hold the crown'); sfx.milestone(); }
     checkMissions(liveStats());
+    runAch.len = Math.max(runAch.len, scoreOf(me)); runAch.kos = me.kills; runAch.secs = world.time - me.born;
+    if (rank === 1 && mode.id === 'frenzy') runAch.frenzyTop = true;
+    checkAch();
+    // a new king is news
+    const k = lb[0];
+    if (k && k !== me && k.name !== kingName && world.time - kingAt > 15 && k.mass > 300) { if (kingName) toast(`👑 ${k.name} is the new king`); kingName = k.name; kingAt = world.time; }
+    else if (k === me) kingName = me.name;
   }
   if (me) {
     $('len').textContent = scoreOf(me).toLocaleString();
@@ -492,6 +570,7 @@ function frame(now: number) {
   if (me && me.alive) setIntensity(me.boost ? 1 : 0.2); else setIntensity(0);
   R.graceLeft = me && me.alive ? me.graceUntil - world.time : 0;
   R.draw(world, me && me.alive ? me : null, t);
+  if (!$('beads').hidden) R.previewBeads(prevEl, beads, t);
   hudTimer -= dt;
   if (state !== 'menu' && hudTimer <= 0) {
     hudTimer = 0.25;
@@ -524,12 +603,22 @@ function handleEvent(ev: (typeof world.events)[number]) {
     // knockouts close together build a streak
     streak = world.time - streakAt < 6 ? streak + 1 : 1;
     streakAt = world.time;
+    runAch.streak = Math.max(runAch.streak, streak);
+    if ((ev.v ?? 0) > 0.5) { runAch.squeeze = true; R.floatText(me.pts[0].x, me.pts[0].y - 75, 'SQUEEZED!', '#cf8aff'); }
     if (streak >= 2) {
       const word = streak === 2 ? 'DOUBLE KO!' : streak === 3 ? 'TRIPLE KO!' : 'RAMPAGE!';
       setTimeout(() => { if (me && me.alive) R.floatText(me.pts[0].x, me.pts[0].y - 95, word, '#ffd34a'); }, 250);
       sfx.streak(streak); R.shake = 10;
       R.burst(me.pts[0].x, me.pts[0].y, '#ffd34a', 26, 240, 5);
     }
+  }
+  if (ev.type === 'bloom') {
+    const d = Math.hypot(ev.x! - me.pts[0].x, ev.y! - me.pts[0].y);
+    if (me.alive) toast(d < 900 ? '✦ A glow bloom opened near you!' : '✦ A glow bloom opened: look for the ring on the map');
+  }
+  if (ev.type === 'king') {
+    if (ev.eel === me) { runAch.king = true; toast(`👑 You toppled the king, ${ev.other!.name}! Grab the bounty`); R.floatText(me.pts[0].x, me.pts[0].y - 115, 'KINGSLAYER', '#ffd34a'); R.shake = 14; sfx.streak(3); }
+    else if (ev.other !== me && me.alive) toast(`👑 ${ev.other!.name} fell to ${ev.eel.name}. Bounty dropped!`);
   }
   if (ev.type === 'die' && ev.eel === me) {
     sfx.die(); R.shake = 18; endRun();
