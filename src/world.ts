@@ -80,7 +80,8 @@ const POWER_COUNT = 9;
 const powerCountOf = (m: Mode) => m.twist?.powerCount ?? POWER_COUNT;
 
 export const radiusOf = (mass: number) => 9 + Math.min(26, Math.sqrt(mass) * 0.75);
-export const lengthOf = (mass: number) => 70 + mass * 3.2;
+/** body length in px: grows half as fast past mass 400, so giants get wider rather than endlessly longer */
+export const lengthOf = (mass: number) => 70 + Math.min(mass, 400) * 3.2 + Math.max(0, mass - 400) * 1.6;
 export const turnRate = (r: number) => 6.2 / (1 + (r - 9) / 24);
 /** small snakes are quicker, so they can loop round a giant */
 export const speedFactor = (r: number) => 1.06 - Math.min(0.2, (r - 9) / 130);

@@ -210,7 +210,7 @@ function startRun() {
   store.set('name', nameInput.value.trim());
   // a fresh world for the daily (identical every attempt) and Blitz (a fair start); otherwise keep the living
   // arena, unless its biggest snakes have grown so far past the opening sizes that a new dive has no chance
-  const outgrown = (world.leaderboard()[0]?.mass ?? 0) > Math.max(mode.seedMass * 5, 3500);
+  const outgrown = (world.leaderboard()[0]?.mass ?? 0) > Math.max(mode.seedMass * 6, 5000);
   if (world.mode !== mode || mode.id === 'daily' || mode.timed || outgrown) world = freshWorld();
   else world.eels = world.eels.filter(e => e.alive || e.bot);   // clear away your last snake
   R.theme = themeFor();
@@ -641,6 +641,6 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 // test hook for automated play-tests
 (window as any).__glow = {
   get world() { return world; }, get me() { return me; }, get state() { return state; },
-  start: startRun, radiusOf, menu: goMenu,
+  start: startRun, radiusOf, menu: goMenu, R,
 };
 void deadAt;

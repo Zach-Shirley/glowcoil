@@ -462,7 +462,7 @@ export class Renderer {
     ctx.globalCompositeOperation = 'lighter';
     const gs = r * (boosting ? 4.2 : 3);
     ctx.globalAlpha = boosting ? 0.55 + Math.sin(t * 20) * 0.1 : 0.32;
-    for (let i = pts.length - 1; i >= 0; i -= step * 3) {
+    for (let i = pts.length - 1; i >= 0; i -= step * (boosting ? 3 : 4)) {
       const p = pts[i];
       if (p.x < vx0 - gs || p.x > vx1 + gs || p.y < vy0 - gs || p.y > vy1 + gs) continue;
       ctx.drawImage(glow, p.x - gs, p.y - gs, gs * 2, gs * 2);
