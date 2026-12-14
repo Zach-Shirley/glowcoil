@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { World, MODES, dailyMode, ARENA_R, START_MASS, MIN_BOOST_MASS, lengthOf, SP, radiusOf, THEME_COUNT, POWER_TYPES, SKIN_COUNT, type Eel } from '../src/world';
-import { THEMES, SKINS, BASE_SKINS } from '../src/render';
+import { World, MODES, dailyMode, ARENA_R, START_MASS, MIN_BOOST_MASS, lengthOf, SP, radiusOf, THEME_COUNT, POWER_TYPES, SKIN_COUNT, turnRate, speedFactor, hitLimit, BLOOM_EVERY, DROP_LIFE, type Eel } from '../src/world';
+import { THEMES, SKINS, BASE_SKINS, BEAD_SKIN, BEADS, FREE_BEADS } from '../src/render';
 
 const quiet = () => ({ ...MODES[0], bots: 0 });
 
@@ -15,7 +15,7 @@ describe('world', () => {
       const w = new World(m, 7);
       expect(w.eels.filter(e => e.bot).length).toBe(m.bots);
       expect(m.bots).toBeGreaterThanOrEqual(15);
-      expect(m.bots).toBeLessThanOrEqual(30);
+      expect(m.bots).toBeLessThanOrEqual(45);
     }
   });
 
@@ -221,7 +221,7 @@ describe('world', () => {
   it('blitz is a timed round where food is worth more', () => {
     const blitz = MODES.find(m => m.id === 'blitz')!;
     expect(blitz.timed).toBe(180);
-    const w = new World({ ...blitz, bots: 0 }, 3);
+    const w = new World({ ...blitz, bots: 0, food: 0 }, 3);
     w.food.length = 0; w.powerups.length = 0;
     const me = w.spawnPlayer('me', 0);
     placeEel(w, me, 0, 0, 0);
@@ -235,8 +235,8 @@ describe('world', () => {
     expect(THEMES.length).toBe(THEME_COUNT);
     // bots wear only the base skins; the six pattern skins are earned through missions
     expect(BASE_SKINS).toBe(SKIN_COUNT);
-    expect(SKINS.length).toBe(SKIN_COUNT + 6);
-    for (const s of SKINS.slice(BASE_SKINS)) expect(s.bands!.length).toBeGreaterThan(1);
+    expect(SKINS.length).toBe(SKIN_COUNT + 7);
+    for (const s of SKINS.slice(BASE_SKINS, BEAD_SKIN)) expect(s.bands!.length).toBeGreaterThan(1);
     const w = new World(MODES[2], 5);
     expect(w.eels.every(e => e.skin < SKIN_COUNT)).toBe(true);
     expect(POWER_TYPES.length).toBe(8);
@@ -280,4 +280,102 @@ describe('world', () => {
     // generous: CI and busy machines are slow; a quiet laptop runs about 2-4 ms
     expect(per).toBeLessThan(12);
   }, 60000);
+
+  it('collides on a thin line down the middle: a head can slip through a gap narrower than the bodies look', () => {
+    const w = new World(quiet(), 21); w.food.length = 0; w.powerups.length = 0;
+    const a = w.spawnPlayer('a', 0), b = w.spawnPlayer('b', 1), c = w.spawnPlayer('c', 2);
+    for (const e of [a, b, c]) { w.setMass(e, 60); e.graceUntil = 0; }
+    const r = radiusOf(60);
+    // two parallel bodies whose drawn edges overlap the gap the head runs down
+    const gap = hitLimit(r, r) * 2 + 4;           // centre-to-centre spacing
+    expect(gap).toBeLessThan(r * 2 + r * 2);       // visibly the bodies would touch the head
+    placeEel(w, b, 400, -gap / 2, Math.PI); placeEel(w, c, 400, gap / 2, Math.PI);
+    b.want = c.want = Math.PI;
+    placeEel(w, a, -300, 0, 0);
+    for (let i = 0; i < 120; i++) { b.angle = b.want = Math.PI; c.angle = c.want = Math.PI; a.want = 0; w.step(1 / 60); }
+    expect(a.alive).toBe(true);
+    // but a head that meets the middle of a body is out
+    w.setMass(b, 400); placeEel(w, a, 0, 300, -Math.PI / 2); placeEel(w, b, -100, 0, Math.PI); placeEel(w, c, 400, 900, Math.PI);
+    for (let i = 0; i < 120 && a.alive; i++) { a.want = -Math.PI / 2; b.want = Math.PI; w.step(1 / 60); }
+    expect(a.alive).toBe(false);
+  });
+
+  it('a loop tightens as it moves toward the tail', () => {
+    const w = new World(quiet(), 22); w.food.length = 0; w.powerups.length = 0;
+    const a = w.spawnPlayer('a', 0); w.setMass(a, 600); a.graceUntil = 0;
+    // lay the body on a circle of radius 260 round the middle
+    const R0 = 260, n = a.pts.length;
+    a.pts = a.pts.map((_, i) => { const t = -i * SP / R0; return { x: Math.cos(t) * R0, y: Math.sin(t) * R0 }; });
+    expect(n * SP).toBeGreaterThan(2 * Math.PI * R0);
+    const tailR = () => { let s = 0; const q = a.pts.slice(Math.floor(a.pts.length * 0.75)); for (const p of q) s += Math.hypot(p.x, p.y); return s / q.length; };
+    const r0 = tailR();
+    for (let i = 0; i < 180; i++) { a.want = a.angle + 1; w.step(1 / 60); }
+    expect(tailR()).toBeLessThan(r0 * 0.85);
+  });
+
+  it('a snake trapped inside a coil is squeezed until it crashes', () => {
+    let squeezed = 0;
+    for (const seed of [31, 32, 33]) {
+      const w = new World(quiet(), seed); w.food.length = 0; w.powerups.length = 0;
+      const big = w.spawnPlayer('big', 0), small = w.spawnPlayer('small', 1);
+      w.setMass(big, 500); big.graceUntil = 0; small.graceUntil = 0;
+      const R0 = 230;
+      big.pts = big.pts.map((_, i) => { const t = -i * SP / R0; return { x: Math.cos(t) * R0, y: Math.sin(t) * R0 }; });
+      big.angle = Math.PI / 2;
+      placeEel(w, small, 0, 0, 0);
+      for (let i = 0; i < 60 * 20 && small.alive; i++) {
+        // the big one keeps circling; the small one circles inside, never touching on purpose
+        const h = big.pts[0]; big.want = Math.atan2(h.y, h.x) + Math.PI / 2 + (Math.hypot(h.x, h.y) - R0) * 0.01;   // hold the circle
+        const s = small.pts[0]; small.want = Math.atan2(s.y, s.x) + Math.PI / 2 + (Math.hypot(s.x, s.y) > 60 ? 0.6 : 0);
+        w.step(1 / 60);
+      }
+      if (!small.alive && small.killedBy === 'big') squeezed++;
+    }
+    expect(squeezed).toBeGreaterThanOrEqual(2);
+  });
+
+  it('small snakes are nimbler: tighter turns and a bit more speed', () => {
+    const small = radiusOf(20), big = radiusOf(2000);
+    expect(turnRate(small)).toBeGreaterThan(turnRate(big) * 1.8);
+    expect(speedFactor(small)).toBeGreaterThan(speedFactor(big) * 1.15);
+  });
+
+  it('bots come back across a real size range, including challengers when a giant leads', () => {
+    const w = new World(MODES[1], 41);
+    w.setMass(w.eels[0], 2500);
+    const ms: number[] = [];
+    for (let i = 0; i < 400; i++) ms.push(w.respawnMass());
+    expect(ms.filter(m => m < 60).length).toBeGreaterThan(150);
+    expect(ms.filter(m => m > 500).length).toBeGreaterThan(20);
+    expect(Math.max(...ms)).toBeGreaterThan(900);
+  });
+
+  it('food stays spread out: the middle is never grazed bare', () => {
+    const w = new World(MODES[1], 42);
+    for (let i = 0; i < 60 * 45; i++) w.step(1 / 60);
+    const rings = [0, 0, 0];
+    for (const g of w.food) if (!g.dead) { const r = Math.hypot(g.x, g.y) / ARENA_R; rings[r < 0.577 ? 0 : r < 0.816 ? 1 : 2]++; }
+    expect(Math.min(...rings) / Math.max(...rings)).toBeGreaterThan(0.45);
+  }, 120000);
+
+  it('glow blooms open on a timer, and rich drops dry up', () => {
+    const w = new World(quiet(), 43);
+    let blooms = 0;
+    for (let i = 0; i < 60 * (BLOOM_EVERY + 40); i++) { w.step(1 / 60); blooms += w.events.filter(e => e.type === 'bloom').length; }
+    expect(blooms).toBeGreaterThanOrEqual(1);
+    const g = w.spawnFood(0, 0, 5, true);
+    for (let i = 0; i < 60 * (DROP_LIFE + 1); i++) w.step(1 / 60);
+    expect(g.dead).toBe(true);
+  }, 60000);
+
+  it('toppling the king pays a bounty above an ordinary knockout', () => {
+    const w = new World(quiet(), 44); w.food.length = 0; w.powerups.length = 0;
+    const king = w.spawnPlayer('king', 0), hunter = w.spawnPlayer('h', 1);
+    w.setMass(king, 800); w.setMass(hunter, 100);
+    placeEel(w, king, 0, 0, 0); placeEel(w, hunter, 600, 600, 0);
+    w.kill(king, hunter);
+    expect(w.events.some(e => e.type === 'king' && e.eel === hunter)).toBe(true);
+    const dropped = w.food.reduce((s, g) => s + g.v, 0);
+    expect(dropped).toBeGreaterThan(800 * 1.05);
+  });
 });

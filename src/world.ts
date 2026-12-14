@@ -5,10 +5,14 @@ export const SP = 5;                  // spacing between recorded body points
 const CELL = 80;                      // spatial grid cell size
 const GRID_N = Math.ceil((ARENA_R * 2 + 400) / CELL);
 const GRID_OFF = ARENA_R + 200;
+const STRIDE = 4;                     // every 4th body point goes in the grid; hits are then checked exactly around it
 export const START_MASS = 12;
 export const BASE_SPEED = 175;
 export const BOOST_MULT = 2.05;
-const BOOST_COST = 7;                 // mass per second while boosting
+const BOOST_COST = 4;                 // mass per second while boosting (grows gently with size)
+const COIL = 0.75;                    // how hard a body's path smooths out toward the tail, so loops slowly close
+export const UPKEEP = 0.001;           // long snakes slowly lose length above UPKEEP_FREE mass, so kings must keep feeding
+export const UPKEEP_FREE = 300;
 export const MIN_BOOST_MASS = 7;     // a fresh snake (12) can boost straight away
 export const SPAWN_GRACE = 3;        // seconds a new player can pass through bodies
 
@@ -52,9 +56,10 @@ export interface Glimmer {
   dead: boolean;
   eatenBy: number;             // -1, or eel id (for the suck-in animation)
   t: number;                   // life of the suck-in
+  born: number;                // world time it appeared (rich drops fade after a while)
 }
 
-export interface WorldEvent { type: 'eat' | 'die' | 'kill' | 'boostStart' | 'power'; eel: Eel; other?: Eel; v?: number; power?: PowerType }
+export interface WorldEvent { type: 'eat' | 'die' | 'kill' | 'boostStart' | 'power' | 'bloom' | 'king'; eel: Eel; other?: Eel; v?: number; power?: PowerType; x?: number; y?: number }
 
 // Power-ups: glowing orbs scattered in the arena. Anyone can grab them, bots included.
 export type PowerType = 'magnet' | 'surge' | 'double' | 'shield' | 'frost' | 'feast' | 'ghost' | 'swift';
@@ -76,7 +81,11 @@ const powerCountOf = (m: Mode) => m.twist?.powerCount ?? POWER_COUNT;
 
 export const radiusOf = (mass: number) => 9 + Math.min(26, Math.sqrt(mass) * 0.75);
 export const lengthOf = (mass: number) => 70 + mass * 3.2;
-export const turnRate = (r: number) => 5.6 / (1 + (r - 9) / 30);
+export const turnRate = (r: number) => 6.2 / (1 + (r - 9) / 24);
+/** small snakes are quicker, so they can loop round a giant */
+export const speedFactor = (r: number) => 1.06 - Math.min(0.2, (r - 9) / 130);
+/** collisions use a thin line down the middle of a body, so you can slip through a tight gap */
+export const hitLimit = (headR: number, bodyR: number) => headR * 0.4 + bodyR * 0.45;
 
 // Small seeded RNG so tests and bot spawns are reproducible.
 export function rng(seed: number) {
@@ -93,7 +102,7 @@ const BOT_NAMES = [
 ];
 
 export interface Twist { name: string; blurb: string; foodMult?: number; powerCount?: number; boostCost?: number }
-export interface Mode { id: string; label: string; bots: number; skill: [number, number]; seedMass: number; twist?: Twist; theme?: number; timed?: number }
+export interface Mode { id: string; label: string; bots: number; skill: [number, number]; seedMass: number; twist?: Twist; theme?: number; timed?: number; food?: number }
 
 const TWISTS: Twist[] = [
   { name: 'Power Storm', blurb: 'three times the power-ups', powerCount: 27 },
@@ -115,16 +124,19 @@ export function dailyMode(d = new Date()): { mode: Mode; seed: number; key: stri
   return { key, seed, mode: { id: 'daily', label: 'Daily', bots, skill: [lo, lo + 0.45], seedMass: 300 + Math.floor(R() * 200), twist, theme: Math.floor(R() * THEME_COUNT) } };
 }
 export const MODES: Mode[] = [
-  { id: 'chill', label: 'Chill', bots: 15, skill: [0.15, 0.5], seedMass: 160 },
-  { id: 'normal', label: 'Normal', bots: 22, skill: [0.3, 0.8], seedMass: 320 },
-  { id: 'frenzy', label: 'Frenzy', bots: 30, skill: [0.55, 1], seedMass: 520 },
+  { id: 'chill', label: 'Chill', bots: 22, skill: [0.15, 0.55], seedMass: 350, food: 2200 },
+  { id: 'normal', label: 'Normal', bots: 30, skill: [0.35, 0.85], seedMass: 600, food: 2600 },
+  { id: 'frenzy', label: 'Frenzy', bots: 42, skill: [0.55, 1], seedMass: 800, food: 3000 },
   // a 3-minute round: richer food, and you're ranked where you stand when the clock runs out
-  { id: 'blitz', label: 'Blitz', bots: 22, skill: [0.35, 0.85], seedMass: 260, timed: 180, twist: { name: 'Blitz', blurb: 'food is worth 40% more', foodMult: 1.4 } },
+  { id: 'blitz', label: 'Blitz', bots: 22, skill: [0.35, 0.85], seedMass: 400, food: 2800, timed: 180, twist: { name: 'Blitz', blurb: 'food is worth 40% more', foodMult: 1.4 } },
 ];
 
 export const SKIN_COUNT = 15;
 export const THEME_COUNT = 6;
-const FOOD_TARGET = 1400;
+const FOOD_TARGET = 2600;
+const foodTargetOf = (m: Mode) => m.food ?? FOOD_TARGET;
+export const DROP_LIFE = 45;            // seconds a rich drop lasts
+export const BLOOM_EVERY = 45;          // seconds between glow blooms: a field of rich food somewhere in the arena
 
 export class World {
   eels: Eel[] = [];
@@ -134,24 +146,19 @@ export class World {
   rand: () => number;
   mode: Mode;
   private nextId = 1;
-  private bodyGrid: number[][] = [];   // packed: eelIndex * 65536 + pointIndex
-  private foodGrid: Glimmer[][] = [];
-  private usedBody: number[] = [];       // cells touched last rebuild, so clearing is cheap
-  private usedFood: number[] = [];
   private gridEels: Eel[] = [];          // snapshot of eels the body grid indexes into
   private nameBag: string[] = [];
 
   constructor(mode: Mode = MODES[1], seed = 1234) {
     this.mode = mode;
     this.rand = rng(seed);
-    for (let i = 0; i < GRID_N * GRID_N; i++) { this.bodyGrid.push([]); this.foodGrid.push([]); }
-    for (let i = 0; i < FOOD_TARGET; i++) this.spawnFood();
+    for (let i = 0; i < foodTargetOf(mode); i++) this.spawnFood();
+    this.nextBloom = 20 + this.rand() * 10;
     for (let i = 0; i < powerCountOf(mode); i++) this.spawnPower();
     for (let i = 0; i < mode.bots; i++) {
       const e = this.spawnBot();
       // seed a spread of sizes so the leaderboard looks alive straight away
-      const m = START_MASS + Math.pow(this.rand(), 2.2) * mode.seedMass;
-      this.setMass(e, m);
+      this.setMass(e, i < 2 ? mode.seedMass * (0.6 + this.rand() * 0.6) : START_MASS + Math.pow(this.rand(), 2.2) * mode.seedMass);
     }
   }
 
@@ -180,13 +187,39 @@ export class World {
   }
 
   spawnFood(x?: number, y?: number, v?: number, big = false): Glimmer {
-    const p = x === undefined ? this.randomPoint(40) : { x, y: y! };
+    let p = x === undefined ? this.randomPoint(40) : { x, y: y! };
+    if (x === undefined && this.gridEels.length) {
+      // natural food lands where food is thinnest (of a few tries), so grazed areas refill first
+      let best = this.foodCount(p.x, p.y);
+      for (let k = 0; k < 3 && best > 0; k++) { const q = this.randomPoint(40), c = this.foodCount(q.x, q.y); if (c < best) { best = c; p = q; } }
+    }
     const g: Glimmer = {
       x: p.x, y: p.y, v: v ?? 0.6 + this.rand() * 0.9, hue: Math.floor(this.rand() * 7), ph: this.rand() * 6.28,
-      vx: 0, vy: 0, big, dead: false, eatenBy: -1, t: 0,
+      vx: 0, vy: 0, big, dead: false, eatenBy: -1, t: 0, born: this.time,
     };
     this.food.push(g);
     return g;
+  }
+
+  private foodCount(x: number, y: number) {
+    const cx = Math.floor((x + GRID_OFF) / CELL), cy = Math.floor((y + GRID_OFF) / CELL);
+    let n = 0;
+    for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) if (i >= 0 && j >= 0 && i < GRID_N && j < GRID_N) { const c = j * GRID_N + i; n += this.foodStart[c + 1] - this.foodStart[c]; }
+    return n;
+  }
+  /** a glow bloom: a dense field of rich food, which bots smell from afar */
+  blooms: { x: number; y: number; until: number }[] = [];
+  private nextBloom = 25;
+  bloom(at?: Pt) {
+    const c = at ?? this.randomPoint(700);
+    for (let k = 0; k < 70; k++) {
+      const a = this.rand() * 6.283, d = Math.sqrt(this.rand()) * 260;
+      const g = this.spawnFood(c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, 2.4 + this.rand() * 2, true);
+      g.hue = k % 7;
+    }
+    this.blooms.push({ x: c.x, y: c.y, until: this.time + 25 });
+    this.drops.push({ x: c.x, y: c.y, v: 220, until: this.time + 20 });
+    this.events.push({ type: 'bloom', eel: null as unknown as Eel, x: c.x, y: c.y });
   }
 
   private safeSpawnPoint(): Pt {
@@ -238,10 +271,28 @@ export class World {
     return e;
   }
 
+  /** Bots come back across a real size range, scaled to the biggest snake around, so a new king can always appear. */
+  respawnMass(): number {
+    let lead = 0, bigs = 0;
+    for (const e of this.eels) if (e.alive) { lead = Math.max(lead, e.mass); if (e.mass > 900) bigs++; }
+    const top = Math.min(2400, Math.max(this.mode.seedMass, lead * 0.6));
+    const q = this.rand();
+    if (q < 0.1 && bigs < 4) return top * (0.4 + this.rand() * 0.5);      // a challenger
+    if (q < 0.45) return START_MASS + Math.pow(this.rand(), 2) * top * 0.2;
+    return START_MASS + this.rand() * 40;                                   // plenty of fresh little ones too
+  }
+
   spawnPlayer(name: string, skin: number): Eel {
     const e = this.makeEel(name || 'You', skin, false, 1);
     e.graceUntil = this.time + SPAWN_GRACE;
     this.eels.push(e);
+    // a trail of food just ahead, so the first seconds are busy
+    const h = e.pts[0];
+    for (let k = 0; k < 26; k++) {
+      const d = 90 + k * 16, a = e.angle + Math.sin(k * 0.5) * 0.5;
+      const g = this.spawnFood(h.x + Math.cos(a) * d + (this.rand() - 0.5) * 30, h.y + Math.sin(a) * d + (this.rand() - 0.5) * 30, 1.5);
+      g.hue = k % 7;
+    }
     return e;
   }
 
@@ -271,39 +322,60 @@ export class World {
     return cy * GRID_N + cx;
   }
 
+  // Grids are flat "counting sort" tables (cell start offsets + one item array), rebuilt every tick without allocating.
   private rebuildGrids() {
-    for (const c of this.usedBody) this.bodyGrid[c].length = 0;
-    for (const c of this.usedFood) this.foodGrid[c].length = 0;
-    this.usedBody.length = 0; this.usedFood.length = 0;
+    const N = GRID_N * GRID_N;
     this.gridEels = this.eels.slice();
+    let total = 0;
+    for (const e of this.gridEels) if (e.alive) total += Math.ceil(e.pts.length / STRIDE);
+    if (this.bodyItems.length < total) { this.bodyItems = new Int32Array(total * 2); this.bodyCellOf = new Int32Array(total * 2); }
+    const bs = this.bodyStart; bs.fill(0);
+    let k = 0;
     for (let ei = 0; ei < this.gridEels.length; ei++) {
       const e = this.gridEels[ei];
       if (!e.alive) continue;
-      for (let i = 0; i < e.pts.length; i += 2) {
-        const c = this.cellOf(e.pts[i].x, e.pts[i].y), cell = this.bodyGrid[c];
-        if (!cell.length) this.usedBody.push(c);
-        cell.push(ei * 65536 + i);
-      }
+      const P = e.pts;
+      for (let i = 0; i < P.length; i += STRIDE) { const c = this.cellOf(P[i].x, P[i].y); this.bodyCellOf[k++] = c; bs[c + 1]++; }
     }
-    for (let i = 0; i < this.food.length; i++) {
-      const g = this.food[i];
-      if (g.dead || g.eatenBy >= 0) continue;
-      const c = this.cellOf(g.x, g.y), cell = this.foodGrid[c];
-      if (!cell.length) this.usedFood.push(c);
-      cell.push(g);
+    for (let c = 0; c < N; c++) bs[c + 1] += bs[c];
+    const fill = this.fillTmp; fill.set(bs.subarray(0, N));
+    k = 0;
+    for (let ei = 0; ei < this.gridEels.length; ei++) {
+      const e = this.gridEels[ei];
+      if (!e.alive) continue;
+      const n = e.pts.length;
+      for (let i = 0; i < n; i += STRIDE) this.bodyItems[fill[this.bodyCellOf[k++]]++] = ei * 65536 + i;
     }
+    // food
+    const F = this.food, fs = this.foodStart; fs.fill(0);
+    if (this.foodItems.length < F.length) { this.foodItems = new Int32Array(F.length * 2); this.foodCellOf = new Int32Array(F.length * 2); }
+    for (let i = 0; i < F.length; i++) {
+      const g = F[i];
+      if (g.dead || g.eatenBy >= 0) { this.foodCellOf[i] = -1; continue; }
+      const c = this.cellOf(g.x, g.y); this.foodCellOf[i] = c; fs[c + 1]++;
+    }
+    for (let c = 0; c < N; c++) fs[c + 1] += fs[c];
+    fill.set(fs.subarray(0, N));
+    for (let i = 0; i < F.length; i++) { const c = this.foodCellOf[i]; if (c >= 0) this.foodItems[fill[c]++] = i; }
+    this.gridFood = F;
   }
+  private bodyStart = new Int32Array(GRID_N * GRID_N + 1);
+  private foodStart = new Int32Array(GRID_N * GRID_N + 1);
+  private fillTmp = new Int32Array(GRID_N * GRID_N);
+  private bodyItems = new Int32Array(0); private bodyCellOf = new Int32Array(0);
+  private foodItems = new Int32Array(0); private foodCellOf = new Int32Array(0);
+  private gridFood: Glimmer[] = [];
 
   /** Visit body points of other eels within r of (x,y). Return true from fn to stop. */
   forBodyNear(x: number, y: number, r: number, fn: (e: Eel, i: number, p: Pt) => boolean | void) {
-    const c0x = Math.floor((x - r + GRID_OFF) / CELL), c1x = Math.floor((x + r + GRID_OFF) / CELL);
-    const c0y = Math.floor((y - r + GRID_OFF) / CELL), c1y = Math.floor((y + r + GRID_OFF) / CELL);
-    for (let cy = Math.max(0, c0y); cy <= Math.min(GRID_N - 1, c1y); cy++)
-      for (let cx = Math.max(0, c0x); cx <= Math.min(GRID_N - 1, c1x); cx++) {
-        for (const packed of this.bodyGrid[cy * GRID_N + cx]) {
-          const e = this.gridEels[Math.floor(packed / 65536)];
-          const i = packed % 65536;
-          const p = e.pts[i];
+    const c0x = Math.max(0, Math.floor((x - r + GRID_OFF) / CELL)), c1x = Math.min(GRID_N - 1, Math.floor((x + r + GRID_OFF) / CELL));
+    const c0y = Math.max(0, Math.floor((y - r + GRID_OFF) / CELL)), c1y = Math.min(GRID_N - 1, Math.floor((y + r + GRID_OFF) / CELL));
+    const bs = this.bodyStart, items = this.bodyItems, E = this.gridEels;
+    for (let cy = c0y; cy <= c1y; cy++)
+      for (let cx = c0x; cx <= c1x; cx++) {
+        const c = cy * GRID_N + cx;
+        for (let j = bs[c], end = bs[c + 1]; j < end; j++) {
+          const packed = items[j], e = E[packed >>> 16], i = packed & 65535, p = e.pts[i];
           if (!p) continue;
           if (fn(e, i, p)) return;
         }
@@ -311,11 +383,14 @@ export class World {
   }
 
   forFoodNear(x: number, y: number, r: number, fn: (g: Glimmer) => void) {
-    const c0x = Math.floor((x - r + GRID_OFF) / CELL), c1x = Math.floor((x + r + GRID_OFF) / CELL);
-    const c0y = Math.floor((y - r + GRID_OFF) / CELL), c1y = Math.floor((y + r + GRID_OFF) / CELL);
-    for (let cy = Math.max(0, c0y); cy <= Math.min(GRID_N - 1, c1y); cy++)
-      for (let cx = Math.max(0, c0x); cx <= Math.min(GRID_N - 1, c1x); cx++)
-        for (const g of this.foodGrid[cy * GRID_N + cx]) if (!g.dead && g.eatenBy < 0) fn(g);
+    const c0x = Math.max(0, Math.floor((x - r + GRID_OFF) / CELL)), c1x = Math.min(GRID_N - 1, Math.floor((x + r + GRID_OFF) / CELL));
+    const c0y = Math.max(0, Math.floor((y - r + GRID_OFF) / CELL)), c1y = Math.min(GRID_N - 1, Math.floor((y + r + GRID_OFF) / CELL));
+    const fs = this.foodStart, items = this.foodItems, F = this.gridFood;
+    for (let cy = c0y; cy <= c1y; cy++)
+      for (let cx = c0x; cx <= c1x; cx++) {
+        const c = cy * GRID_N + cx;
+        for (let j = fs[c], end = fs[c + 1]; j < end; j++) { const g = F[items[j]]; if (g && !g.dead && g.eatenBy < 0) fn(g); }
+      }
   }
 
   // ---------- tick ----------
@@ -343,7 +418,8 @@ export class World {
       const e = this.eels[i];
       if (!e.alive && e.bot && this.time >= e.respawnAt) {
         this.eels.splice(i, 1);
-        this.spawnBot();
+        const b = this.spawnBot(), m = this.respawnMass();
+        if (m > START_MASS) this.setMass(b, m);
       }
     }
   }
@@ -360,7 +436,7 @@ export class World {
 
     const surge = this.has(e, 'surge');
     const boosting = e.boost && (e.mass > MIN_BOOST_MASS || surge);
-    const spd = BASE_SPEED * (boosting ? BOOST_MULT * (surge ? 1.2 : 1) : 1) * (1 - Math.min(0.12, (r - 9) / 200)) * (this.frozen(e) ? 0.55 : 1);
+    const spd = BASE_SPEED * (boosting ? BOOST_MULT * (surge ? 1.2 : 1) : 1) * speedFactor(r) * (this.frozen(e) ? 0.55 : 1);
     const h = e.pts[0];
     h.x += Math.cos(e.angle) * spd * dt;
     h.y += Math.sin(e.angle) * spd * dt;
@@ -375,7 +451,7 @@ export class World {
     }
 
     if (boosting && !surge) {
-      const lose = BOOST_COST * dt * (1 + e.mass / 900) * (this.mode.twist?.boostCost ?? 1);
+      const lose = BOOST_COST * dt * (1 + e.mass / 5000) * (this.mode.twist?.boostCost ?? 1);
       e.mass -= lose;
       e.dropAcc += lose;
       if (e.dropAcc > 1.4) {
@@ -385,10 +461,23 @@ export class World {
         e.dropAcc = 0;
       }
     }
+    if (e.mass > UPKEEP_FREE) e.mass -= (e.mass - UPKEEP_FREE) * UPKEEP * (1 + e.mass / 4000) * dt;
     const n = Math.ceil(lengthOf(e.mass) / SP);
     if (e.pts.length > n) e.pts.length = Math.max(n, 3);
+    this.tighten(e);
 
     if (Math.hypot(h.x, h.y) > ARENA_R - r * 0.5) this.kill(e, null);
+  }
+
+  /** The body's path smooths out toward the tail, so a tight loop slowly closes as it moves down the snake. */
+  private tighten(e: Eel) {
+    const P = e.pts, n = P.length;
+    if (n < 40) return;
+    const s0 = Math.max(6, Math.floor(n * 0.25)), span = n - s0;
+    for (let i = s0; i < n - 6; i++) {
+      const w = COIL * (i - s0) / span, a = P[i - 6], b = P[i + 6], p = P[i];
+      p.x += w * ((a.x + b.x) / 2 - p.x); p.y += w * ((a.y + b.y) / 2 - p.y);
+    }
   }
 
   private eat(e: Eel, _dt: number) {
@@ -451,13 +540,17 @@ export class World {
         }
         continue;
       }
+      if ((g.big || g.v >= 1.6) && this.time - g.born > DROP_LIFE) { g.dead = true; continue; }   // rich drops dry up if nobody eats them
       alive++;
     }
     // compact occasionally
     if (this.food.length > alive + 600) this.food = this.food.filter(g => !g.dead);
     // keep the arena stocked with natural glimmers
     const natural = this.food.reduce((n, g) => n + (!g.dead && !g.big && g.v < 1.6 ? 1 : 0), 0);
-    for (let i = natural; i < FOOD_TARGET && i < natural + 30; i++) this.spawnFood();
+    const target = foodTargetOf(this.mode);
+    for (let i = natural; i < target && i < natural + 30; i++) this.spawnFood();
+    if (this.time >= this.nextBloom) { this.nextBloom = this.time + BLOOM_EVERY * (0.8 + this.rand() * 0.4); this.bloom(); }
+    if (this.blooms.length && this.blooms[0].until < this.time) this.blooms.shift();
   }
 
   private collide() {
@@ -465,37 +558,43 @@ export class World {
       if (!e.alive || this.time < e.graceUntil || this.time < e.pw.ghost + 0.4) continue;   // a beat after Ghost ends, to get clear
       const h = e.pts[0];
       const r = radiusOf(e.mass);
-      let hit: Eel | null = null;
-      this.forBodyNear(h.x, h.y, r + 40, (o, _i, p) => {
+      let hit: Eel | null = null, at = 0;
+      this.forBodyNear(h.x, h.y, r + 60, (o, i) => {
         if (o === e || !o.alive || this.time < o.graceUntil || this.has(o, 'ghost')) return;   // ghosts (spawn grace or the power) are harmless both ways
-        const or = radiusOf(o.mass);
-        const dx = p.x - h.x, dy = p.y - h.y;
-        const lim = (r * 0.5 + or * 0.75);
-        if (dx * dx + dy * dy < lim * lim) { hit = o; return true; }
+        const lim = hitLimit(r, radiusOf(o.mass)), P = o.pts;
+        for (let j = Math.max(0, i - 2), end = Math.min(P.length, i + STRIDE + 2); j < end; j++) {
+          const dx = P[j].x - h.x, dy = P[j].y - h.y;
+          if (dx * dx + dy * dy < lim * lim) { hit = o; at = j / P.length; return true; }
+        }
       });
       if (hit && this.has(e, 'shield')) {
         // the shield pops instead: a moment of ghosting to slip free
         e.pw.shield = 0;
         e.graceUntil = this.time + 1.2;
         this.events.push({ type: 'power', eel: e, power: 'shield', v: -1 });
-      } else if (hit) this.kill(e, hit);
+      } else if (hit) this.kill(e, hit, at);
     }
   }
 
-  kill(e: Eel, by: Eel | null) {
+  /** `at`: where along the killer's body the crash was (0 head, 1 tail) */
+  kill(e: Eel, by: Eel | null, at = 0) {
     if (!e.alive) return;
     e.alive = false;
     e.boost = false;
     e.killedBy = by ? by.name : 'the arena wall';
     e.respawnAt = this.time + 1.5 + this.rand() * 2.5;
-    if (by) { by.kills++; this.events.push({ type: 'kill', eel: by, other: e }); }
+    let king = true;
+    for (const o of this.eels) if (o !== e && o.alive && o.mass > e.mass) { king = false; break; }
+    king = king && e.mass > 150;
+    if (by) { by.kills++; this.events.push({ type: 'kill', eel: by, other: e, v: at }); if (king) this.events.push({ type: 'king', eel: by, other: e }); }
     // remember where the feast is: bots smell fresh drops from far off
     if (e.mass > 40) { const mid = e.pts[Math.floor(e.pts.length / 3)]; this.drops.push({ x: mid.x, y: mid.y, v: e.mass * 0.8, until: this.time + 6 }); }
     this.events.push({ type: 'die', eel: e, other: by ?? undefined });
     // scatter glimmers along the body: worth most of the mass
-    const total = e.mass * 0.8;
+    // the king's fall pays a bounty on top
+    const total = e.mass * (king ? 1.15 : 0.92);
     const r = radiusOf(e.mass);
-    const step = Math.max(2, Math.floor(e.pts.length / Math.min(140, Math.max(8, e.mass / 2.5))));
+    const step = Math.max(2, Math.floor(e.pts.length / Math.min(260, Math.max(8, e.mass / 2.5))));
     const count = Math.ceil(e.pts.length / step);
     const each = total / count;
     for (let i = 0; i < e.pts.length; i += step) {
@@ -514,7 +613,7 @@ export class World {
     const h = e.pts[0];
     let worst = 0;
     // sample densely enough that a thin body can't slip between two samples
-    const steps = Math.min(12, Math.max(4, Math.ceil(look / (r + 22))));
+    const steps = Math.min(8, Math.max(4, Math.ceil(look / (r + 30))));
     const phasing = this.has(e, 'ghost');   // a ghost only has to mind the wall
     for (let s = 1; s <= steps; s++) {
       const t = (s / steps) * look;
@@ -560,7 +659,7 @@ export class World {
     const look = r * 3 + spd * (0.55 + e.skill * 0.6);
 
     // steering runs every other tick per bot (alternating), target choice every ~0.2-0.5 s
-    if ((this.tick + e.id) % 2 && !e.boost) return;
+    if ((this.tick + e.id) % 3 && !e.boost) return;   // steering runs every third tick per bot
     this.nearHeads.length = 0;
     for (const o of this.eels) {
       if (o === e || !o.alive) continue;
