@@ -16,7 +16,9 @@ const ALL_MODES: Mode[] = [...MODES, daily.mode];
 let mode: Mode = ALL_MODES.find(m => m.id === store.get('mode', 'normal')) ?? MODES[1];
 let theme = store.get('theme', 0);
 // the daily arena is the same for everyone today: same seed every attempt
-const freshWorld = () => new World(mode, mode.id === 'daily' ? daily.seed : (Math.random() * 1e9) | 0);
+// power-ups can be switched off for classic play
+let powersOn = store.get<boolean>('powers', true) !== false;
+const freshWorld = () => { const w = new World(mode, mode.id === 'daily' ? daily.seed : (Math.random() * 1e9) | 0); w.setPowers(powersOn); return w; };
 const themeFor = () => mode.theme ?? theme;
 let world = freshWorld();
 let me: Eel | null = null;
@@ -194,6 +196,9 @@ function paintSound() {
   setSfx(soundOn); setMusic(soundOn && musicOn);
 }
 paintSound();
+function paintPowers() { $('pow-btn').textContent = powersOn ? 'Power-ups: On' : 'Power-ups: Off (classic)'; $('pow-btn').classList.toggle('off', !powersOn); }
+paintPowers();
+$('pow-btn').onclick = () => { powersOn = !powersOn; store.set('powers', powersOn); world.setPowers(powersOn); paintPowers(); sfx.click(); };
 
 interface RunRecord { name: string; len: number; kos: number; mode: string; date: number }
 function show(id: 'menu' | 'how' | 'over' | 'paused' | 'records' | 'beads' | null) {

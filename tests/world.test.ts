@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { World, MODES, dailyMode, ARENA_R, START_MASS, MIN_BOOST_MASS, lengthOf, SP, radiusOf, THEME_COUNT, POWER_TYPES, SKIN_COUNT, turnRate, speedFactor, hitLimit, BLOOM_EVERY, DROP_LIFE, type Eel } from '../src/world';
+import { World, MODES, dailyMode, ARENA_R, START_MASS, MIN_BOOST_MASS, lengthOf, SP, radiusOf, THEME_COUNT, POWER_TYPES, SKIN_COUNT, turnRate, speedFactor, hitLimit, BLOOM_EVERY, DROP_LIFE, upkeepRate, UPKEEP, UPKEEP_FREE, WHITE_HUE, type Eel } from '../src/world';
 import { THEMES, SKINS, BASE_SKINS, BEAD_SKIN, BEADS, FREE_BEADS } from '../src/render';
 
 const quiet = () => ({ ...MODES[0], bots: 0 });
@@ -197,18 +197,13 @@ describe('world', () => {
     expect(w.food.filter(g => !g.dead && g.big).length).toBeGreaterThanOrEqual(before + 20);
   });
 
-  it('ghost slips through bodies, and swift turns faster', () => {
+  it('swift turns faster; ghost is gone; power-ups can be switched off', () => {
     const w = new World(quiet(), 19);
     w.food.length = 0; w.powerups.length = 0;
-    const wall = w.spawnBot(); wall.bot = false;
-    w.setMass(wall, 200);
-    wall.pts = wall.pts.map((_, i) => ({ x: 100, y: -400 + i * SP }));
-    const me = w.spawnPlayer('me', 0);
-    me.graceUntil = 0; me.pw.ghost = w.time + 5;
-    placeEel(w, me, 0, 0, 0);
-    for (let i = 0; i < 60; i++) w.step(1 / 60);
-    expect(me.alive).toBe(true);
-    expect(me.pts[0].x).toBeGreaterThan(120);   // went right through
+    expect(POWER_TYPES).not.toContain('ghost');
+    const off = new World(MODES[1], 4); off.setPowers(false);
+    for (let i = 0; i < 600; i++) off.step(1 / 60);
+    expect(off.powerups.length).toBe(0);
     const a = w.spawnPlayer('a', 1), b = w.spawnPlayer('b', 2);
     placeEel(w, a, -1500, 0, 0); placeEel(w, b, -1500, 800, 0);
     a.graceUntil = b.graceUntil = 0;
@@ -231,7 +226,7 @@ describe('world', () => {
     expect(me.mass - before).toBeCloseTo(1.4, 5);
   });
 
-  it('has a look for every theme index, eight power-ups, and earned pattern skins', () => {
+  it('has a look for every theme index, seven power-ups, and earned pattern skins', () => {
     expect(THEMES.length).toBe(THEME_COUNT);
     // bots wear only the base skins; the six pattern skins are earned through missions
     expect(BASE_SKINS).toBe(SKIN_COUNT);
@@ -239,7 +234,7 @@ describe('world', () => {
     for (const s of SKINS.slice(BASE_SKINS, BEAD_SKIN)) expect(s.bands!.length).toBeGreaterThan(1);
     const w = new World(MODES[2], 5);
     expect(w.eels.every(e => e.skin < SKIN_COUNT)).toBe(true);
-    expect(POWER_TYPES.length).toBe(8);
+    expect(POWER_TYPES.length).toBe(7);
     for (let d = 1; d <= 28; d++) expect(dailyMode(new Date(2027, 1, d)).mode.theme!).toBeLessThan(THEME_COUNT);
   });
 
@@ -318,12 +313,12 @@ describe('world', () => {
     for (const seed of [31, 32, 33]) {
       const w = new World(quiet(), seed); w.food.length = 0; w.powerups.length = 0;
       const big = w.spawnPlayer('big', 0), small = w.spawnPlayer('small', 1);
-      w.setMass(big, 500); big.graceUntil = 0; small.graceUntil = 0;
+      w.setMass(big, 1000); big.graceUntil = 0; small.graceUntil = 0;   // a 10k coil; shorter ones only pinch
       const R0 = 230;
       big.pts = big.pts.map((_, i) => { const t = -i * SP / R0; return { x: Math.cos(t) * R0, y: Math.sin(t) * R0 }; });
       big.angle = Math.PI / 2;
       placeEel(w, small, 0, 0, 0);
-      for (let i = 0; i < 60 * 20 && small.alive; i++) {
+      for (let i = 0; i < 60 * 30 && small.alive; i++) {
         // the big one keeps circling; the small one circles inside, never touching on purpose
         const h = big.pts[0]; big.want = Math.atan2(h.y, h.x) + Math.PI / 2 + (Math.hypot(h.x, h.y) - R0) * 0.01;   // hold the circle
         const s = small.pts[0]; small.want = Math.atan2(s.y, s.x) + Math.PI / 2 + (Math.hypot(s.x, s.y) > 60 ? 0.6 : 0);
@@ -377,5 +372,27 @@ describe('world', () => {
     expect(w.events.some(e => e.type === 'king' && e.eel === hunter)).toBe(true);
     const dropped = w.food.reduce((s, g) => s + g.v, 0);
     expect(dropped).toBeGreaterThan(800 * 1.05);
+  });
+  it('upkeep stays gentle for giants: a 120k snake loses only a few thousand length in 30 s', () => {
+    expect(upkeepRate(UPKEEP_FREE)).toBe(0);
+    expect(upkeepRate(1000)).toBeCloseTo((1000 - UPKEEP_FREE) * UPKEEP * 1.25);   // small and mid snakes unchanged
+    const lost = upkeepRate(12000) * 30 * 10;   // length lost
+    expect(lost).toBeGreaterThan(1500); expect(lost).toBeLessThan(3500);
+  });
+
+  it('a giant dies as a compact white river of light', () => {
+    const w = new World({ ...MODES[1], bots: 0, food: 0 }, 8);
+    w.food.length = 0;
+    const g = w.spawnPlayer('g', 0); w.setMass(g, 12000);
+    const body = g.pts.slice();
+    w.kill(g, null);
+    expect(w.food.length).toBeGreaterThan(800);
+    expect(w.food.filter(f => f.hue === WHITE_HUE).length / w.food.length).toBeGreaterThan(0.6);
+    for (let i = 0; i < 120; i++) w.step(1 / 60);
+    const r = radiusOf(12000);
+    // every pellet ends up close to where the body was
+    let far = 0;
+    for (const f of w.food) { let best = 1e9; for (let j = 0; j < body.length; j += 3) best = Math.min(best, Math.hypot(body[j].x - f.x, body[j].y - f.y)); if (best > r * 1.2) far++; }
+    expect(far / w.food.length).toBeLessThan(0.05);
   });
 });

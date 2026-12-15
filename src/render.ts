@@ -67,7 +67,7 @@ export const THEMES: Theme[] = [
   { name: 'Glacier', bg: ['#123848', '#08202c', '#020c12'], snow: '#f0fdff', dots: '#2f7088', outside: 'rgba(10,60,90,0.6)', rim: '140,240,255', swatch: '#5fe0ff' },
   { name: 'Synthwave', bg: ['#30103a', '#180820', '#060208'], snow: '#ffb0ee', dots: '#7a2878', outside: 'rgba(80,6,70,0.6)', rim: '255,90,210', swatch: '#ff4fc8' },
 ];
-export const FOOD_COLORS = ['#ff3b5c', '#38e8ff', '#9dff3a', '#e45bff', '#ffc93b', '#ff7a59', '#4dffc3'];
+export const FOOD_COLORS = ['#ff3b5c', '#38e8ff', '#9dff3a', '#e45bff', '#ffc93b', '#ff7a59', '#4dffc3', '#f4f8ff'];   // the last is a giant's white trail
 
 function sprite(size: number, draw: (g: CanvasRenderingContext2D, s: number) => void) {
   const c = document.createElement('canvas');
@@ -366,11 +366,6 @@ export class Renderer {
       if (has('surge') && e.boost && Math.random() < 0.7) this.burst(e.pts[Math.min(6, e.pts.length - 1)].x, e.pts[Math.min(6, e.pts.length - 1)].y, '#ffc93b', 1, 60, 3);
       if (has('double') && Math.random() < 0.15) this.floatTiny(h.x, h.y, '#9dff3a');
       if (e.skin === BASE_SKINS && Math.random() < 0.12) { const q = e.pts[Math.floor(Math.random() * e.pts.length)]; this.floatTiny(q.x, q.y, '#fff3b0'); }
-      if (has('ghost')) {
-        ctx.save(); ctx.setLineDash([5 / cam.z, 7 / cam.z]); ctx.lineDashOffset = t * 50;
-        ctx.strokeStyle = 'rgba(160,255,230,0.7)'; ctx.lineWidth = 2.5 / cam.z;
-        ctx.beginPath(); ctx.arc(h.x, h.y, rr * 2.3, 0, 6.29); ctx.stroke(); ctx.restore();
-      }
       if (has('swift') && Math.random() < 0.35) {
         const tp = e.pts[Math.min(10, e.pts.length - 1)];
         this.burst(tp.x, tp.y, '#5b8cff', 1, 40, 2.5);
@@ -471,7 +466,7 @@ export class Renderer {
     ctx.globalCompositeOperation = 'source-over';
     // body: tail to head, banded stripes, tapering tail
     const n = pts.length;
-    const ghost = (isMe && this.graceLeft > 0) || e.pw.ghost > this.now;
+    const ghost = isMe && this.graceLeft > 0;
     if (ghost) ctx.globalAlpha = 0.45 + 0.25 * Math.sin(t * 14);
     for (let i = n - 1; i >= 0; i -= step) {
       const p = pts[i];

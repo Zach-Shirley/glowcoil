@@ -10,9 +10,14 @@ export const START_MASS = 12;
 export const BASE_SPEED = 175;
 export const BOOST_MULT = 2.05;
 const BOOST_COST = 4;                 // mass per second while boosting (grows gently with size)
-const COIL = 0.75;                    // how hard a body's path smooths out toward the tail, so loops slowly close
+const COIL = 0.5;                     // how hard a body's path smooths out toward the tail, so loops slowly close
 export const UPKEEP = 0.001;           // long snakes slowly lose length above UPKEEP_FREE mass, so kings must keep feeding
 export const UPKEEP_FREE = 300;
+/** mass lost per second to upkeep: unchanged up to 20k length, then it grows only linearly
+ *  (a 120k snake loses about 2.4k length per 30 s of cruising) so giants can keep growing */
+export const upkeepRate = (m: number) => m <= UPKEEP_FREE ? 0
+  : m <= 2000 ? (m - UPKEEP_FREE) * UPKEEP * (1 + m / 4000)
+  : 2.55 + (m - 2000) * 0.00055;
 export const MIN_BOOST_MASS = 7;     // a fresh snake (12) can boost straight away
 export const SPAWN_GRACE = 3;        // seconds a new player can pass through bodies
 
@@ -62,7 +67,7 @@ export interface Glimmer {
 export interface WorldEvent { type: 'eat' | 'die' | 'kill' | 'boostStart' | 'power' | 'bloom' | 'king'; eel: Eel; other?: Eel; v?: number; power?: PowerType; x?: number; y?: number }
 
 // Power-ups: glowing orbs scattered in the arena. Anyone can grab them, bots included.
-export type PowerType = 'magnet' | 'surge' | 'double' | 'shield' | 'frost' | 'feast' | 'ghost' | 'swift';
+export type PowerType = 'magnet' | 'surge' | 'double' | 'shield' | 'frost' | 'feast' | 'swift';
 export const POWERS: Record<PowerType, { label: string; icon: string; secs: number; color: string; blurb: string }> = {
   magnet: { label: 'Magnet', icon: '🧲', secs: 10, color: '#38e8ff', blurb: 'pulls food from far away' },
   surge: { label: 'Surge', icon: '⚡', secs: 6, color: '#ffc93b', blurb: 'free, faster boost' },
@@ -70,10 +75,11 @@ export const POWERS: Record<PowerType, { label: string; icon: string; secs: numb
   shield: { label: 'Shield', icon: '🛡', secs: 20, color: '#e45bff', blurb: 'survive one crash' },
   frost: { label: 'Frost', icon: '❄', secs: 6, color: '#bfe6ff', blurb: 'nearby rivals slow down' },
   feast: { label: 'Feast', icon: '✦', secs: 0, color: '#ff7a59', blurb: 'a ring of food bursts out' },
-  ghost: { label: 'Ghost', icon: '👻', secs: 5, color: '#a0ffe6', blurb: 'slip through other snakes' },
   swift: { label: 'Swift', icon: '🌀', secs: 10, color: '#5b8cff', blurb: 'razor-sharp turns' },
 };
 export const FROST_RANGE = 700;
+/** food palette index for the white glow a giant leaves behind (render.ts FOOD_COLORS[7]) */
+export const WHITE_HUE = 7;
 export const POWER_TYPES = Object.keys(POWERS) as PowerType[];
 export interface PowerUp { x: number; y: number; type: PowerType; ph: number }
 const POWER_COUNT = 9;
@@ -164,6 +170,9 @@ export class World {
   }
 
   powerups: PowerUp[] = [];
+  /** Classic play: no power-up orbs at all */
+  powersOn = true;
+  setPowers(on: boolean) { this.powersOn = on; if (!on) this.powerups.length = 0; }
   has(e: Eel, p: PowerType) { return e.pw[p] > this.time; }
   private frostOwners: Eel[] = [];
   /** Slowed by someone else's Frost? */
@@ -258,7 +267,7 @@ export class World {
     const e: Eel = {
       id: this.nextId++, name, skin, bot, skill, alive: true, mass: START_MASS, angle: a, want: a, boost: false,
       pts: [], kills: 0, born: this.time, dropAcc: 0, think: 0, target: null, mode: 'roam', huntId: 0,
-      respawnAt: 0, killedBy: '', bestMass: START_MASS, graceUntil: 0, spin: 0, anchor: { x: p.x, y: p.y }, anchorT: this.time, pw: { magnet: 0, surge: 0, double: 0, shield: 0, frost: 0, feast: 0, ghost: 0, swift: 0 },
+      respawnAt: 0, killedBy: '', bestMass: START_MASS, graceUntil: 0, spin: 0, anchor: { x: p.x, y: p.y }, anchorT: this.time, pw: { magnet: 0, surge: 0, double: 0, shield: 0, frost: 0, feast: 0, swift: 0 },
     };
     const n = Math.ceil(lengthOf(START_MASS) / SP);
     for (let i = 0; i < n; i++) e.pts.push({ x: p.x - Math.cos(a) * i * SP, y: p.y - Math.sin(a) * i * SP });
@@ -412,7 +421,7 @@ export class World {
     this.updateFood(dt);
     for (const p of this.powerups) p.ph += dt * 2;
     if (this.drops.length && this.tick % 30 === 0) this.drops = this.drops.filter(d => d.until > this.time);
-    if (this.powerups.length < powerCountOf(this.mode) && this.rand() < dt / 4 * (powerCountOf(this.mode) / POWER_COUNT)) this.spawnPower();
+    if (this.powersOn && this.powerups.length < powerCountOf(this.mode) && this.rand() < dt / 4 * (powerCountOf(this.mode) / POWER_COUNT)) this.spawnPower();
 
     // respawn bots after a short pause so the arena keeps its crowd
     for (let i = this.eels.length - 1; i >= 0; i--) {
@@ -462,7 +471,7 @@ export class World {
         e.dropAcc = 0;
       }
     }
-    if (e.mass > UPKEEP_FREE) e.mass -= (e.mass - UPKEEP_FREE) * UPKEEP * (1 + e.mass / 4000) * dt;
+    if (e.mass > UPKEEP_FREE) e.mass -= upkeepRate(e.mass) * dt;
     const n = Math.ceil(lengthOf(e.mass) / SP);
     if (e.pts.length > n) e.pts.length = Math.max(n, 3);
     this.tighten(e);
@@ -556,12 +565,12 @@ export class World {
 
   private collide() {
     for (const e of this.eels) {
-      if (!e.alive || this.time < e.graceUntil || this.time < e.pw.ghost + 0.4) continue;   // a beat after Ghost ends, to get clear
+      if (!e.alive || this.time < e.graceUntil ) continue;
       const h = e.pts[0];
       const r = radiusOf(e.mass);
       let hit: Eel | null = null, at = 0;
       this.forBodyNear(h.x, h.y, r + 60, (o, i) => {
-        if (o === e || !o.alive || this.time < o.graceUntil || this.has(o, 'ghost')) return;   // ghosts (spawn grace or the power) are harmless both ways
+        if (o === e || !o.alive || this.time < o.graceUntil) return;   // spawn grace is harmless both ways
         const lim = hitLimit(r, radiusOf(o.mass)), P = o.pts;
         for (let j = Math.max(0, i - 2), end = Math.min(P.length, i + STRIDE + 2); j < end; j++) {
           const dx = P[j].x - h.x, dy = P[j].y - h.y;
@@ -595,15 +604,19 @@ export class World {
     // the king's fall pays a bounty on top
     const total = e.mass * (king ? 1.15 : 0.92);
     const r = radiusOf(e.mass);
-    const step = Math.max(2, Math.floor(e.pts.length / Math.min(260, Math.max(8, e.mass / 2.5))));
+    // giants (30k+) drop a dense white river of light along the body instead of a few huge blobs
+    const giant = e.mass > 3000;
+    const step = Math.max(1, Math.floor(e.pts.length / Math.min(giant ? 1400 : 260, Math.max(8, e.mass / 2.5))));
     const count = Math.ceil(e.pts.length / step);
     const each = total / count;
-    for (let i = 0; i < e.pts.length; i += step) {
+    const spread = giant ? r * 0.7 : r * 0.55;
+    let k = 0;
+    for (let i = 0; i < e.pts.length; i += step, k++) {
       const p = e.pts[i];
       if (Math.hypot(p.x, p.y) > ARENA_R - 20) continue;
-      const g = this.spawnFood(p.x + (this.rand() - 0.5) * r, p.y + (this.rand() - 0.5) * r, each, each > 2.2);
-      g.hue = (e.skin + (i % 3 === 0 ? 0 : 1)) % 7;
-      const a = this.rand() * 6.28, s = 20 + this.rand() * 50;
+      const g = this.spawnFood(p.x + (this.rand() - 0.5) * spread, p.y + (this.rand() - 0.5) * spread, each, each > 2.2);
+      g.hue = giant ? (k % 4 === 0 ? e.skin % 7 : WHITE_HUE) : (e.skin + (i % 3 === 0 ? 0 : 1)) % 7;
+      const a = this.rand() * 6.28, s = 4 + this.rand() * 14;
       g.vx = Math.cos(a) * s; g.vy = Math.sin(a) * s;
     }
   }
@@ -615,7 +628,6 @@ export class World {
     let worst = 0;
     // sample densely enough that a thin body can't slip between two samples
     const steps = Math.min(8, Math.max(4, Math.ceil(look / (r + 30))));
-    const phasing = this.has(e, 'ghost');   // a ghost only has to mind the wall
     for (let s = 1; s <= steps; s++) {
       const t = (s / steps) * look;
       const x = h.x + Math.cos(a) * t, y = h.y + Math.sin(a) * t;
@@ -623,15 +635,15 @@ export class World {
       const wall = Math.hypot(x, y) - (ARENA_R - r * 2 - 30);
       if (wall > 0) worst = Math.max(worst, 1 - (s - 1) / steps * 0.5);
       let found = false;
-      if (!phasing) this.forBodyNear(x, y, r + 60, (o, _i, p) => {
-        if (o === e || !o.alive || this.time < o.graceUntil || this.has(o, 'ghost')) return;
+      this.forBodyNear(x, y, r + 60, (o, _i, p) => {
+        if (o === e || !o.alive || this.time < o.graceUntil) return;
         const or = radiusOf(o.mass);
         const dx = p.x - x, dy = p.y - y;
         const lim = r + or + 20;
         if (dx * dx + dy * dy < lim * lim) { found = true; return true; }
       });
       // other heads, projected forward to when we'd arrive at this sample
-      if (!found && !phasing) {
+      if (!found) {
         const tArrive = t / spd;
         for (const o of this.nearHeads) {
           const or = radiusOf(o.mass);
@@ -743,7 +755,7 @@ export class World {
     if (e.skill > 0.35 && e.mass > 60) {
       let prey: Eel | null = null, pd = 1e12;
       for (const o of this.eels) {
-        if (o === e || !o.alive || o.mass > e.mass * (this.has(e, 'shield') ? 1.1 : 0.8) || this.has(o, 'ghost') || this.has(o, 'shield') || this.time < o.graceUntil) continue;
+        if (o === e || !o.alive || o.mass > e.mass * (this.has(e, 'shield') ? 1.1 : 0.8) || this.has(o, 'shield') || this.time < o.graceUntil) continue;
         const dx = o.pts[0].x - h.x, dy = o.pts[0].y - h.y, d = dx * dx + dy * dy;
         const range = 260 + e.skill * 320;
         if (d < range * range && d < pd) { pd = d; prey = o; }
